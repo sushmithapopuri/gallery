@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Album uploader</title>
+<title>GitLab uploader</title>
 <style>
 :root{--bg:#e8ecef;--panel:#fff;--ink:#16212b;--muted:#566674;--line:#c5ced6;--accent:#0b5d63;--accent-ink:#fff;--bad:#b3261e;--ok:#1b6e3a}
 @media (prefers-color-scheme:dark){:root{--bg:#10171d;--panel:#18222a;--ink:#e6edf2;--muted:#93a4b1;--line:#2c3a45;--accent:#4fb3ba;--accent-ink:#06282b;--bad:#ff8a80;--ok:#7fd69a}}
@@ -11,28 +11,25 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:640px;margin:0 auto;padding:40px 20px 80px}
 h1{font:400 clamp(2rem,6vw,2.8rem)/1.1 Georgia,"Times New Roman",serif;margin:0 0 8px}
-h2{font-size:1rem;margin:0 0 10px}
+h2{font-size:1rem;margin:0 0 8px}
 .sub,.hint{color:var(--muted);font-size:.9rem;margin:0}
 section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;margin-top:16px}
-.row{display:flex;gap:8px}
-input[type=text],input[type=password],select{flex:1;min-width:0;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.bar{justify-content:space-between;align-items:center}
+input[type=text]{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
 button{font:inherit;padding:9px 16px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 button.ghost{background:transparent;color:var(--accent)}
 button:disabled{opacity:.45;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.modes{display:flex;gap:8px;margin-bottom:14px}
-.modes label{flex:1;border:1px solid var(--line);border-radius:4px;padding:10px 12px;cursor:pointer}
-.modes label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.modes input{margin-right:6px}
-.field{margin-top:12px}
+.field{margin-top:16px}
 .field small{display:block;color:var(--muted);margin-top:4px}
-#drop{border:2px dashed var(--line);border-radius:6px;padding:34px 16px;text-align:center;transition:background .15s,border-color .15s}
+#drop{border:2px dashed var(--line);border-radius:6px;padding:30px 16px;text-align:center;transition:background .15s,border-color .15s}
 #drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 #drop p{margin:0 0 10px}
 #drop .row{justify-content:center}
 #list{margin:12px 0 0;max-height:160px;overflow:auto;font-size:.85rem;color:var(--muted);padding-left:18px}
-#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:14px}
-#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+#prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:14px}
+#prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 #log{margin-top:12px;font-size:.9rem}
 #log div{padding:2px 0}
 .err{color:var(--bad)}.ok{color:var(--ok)}
@@ -43,122 +40,131 @@ code{font-size:.85em}
 </head>
 <body>
 <main>
-<h1>Add to an album</h1>
-<p class="sub">Albums are GitHub repositories tagged with the topic <code>album</code>. Pick or create one, drop your files, and the album’s GitHub Pages site is rebuilt.</p>
+<h1>GitLab uploader</h1>
+<p class="sub">Sign in with your GitLab account, then turn files or folders into a private GitLab project with a private Pages site.</p>
 
-<section id="auth">
-  <h2>GitHub access</h2>
-  <div class="row">
-    <input id="tok" type="password" placeholder="Personal access token" autocomplete="off" aria-label="Personal access token">
-    <button id="connect">Connect</button>
-  </div>
-  <p class="hint" id="authMsg" style="margin-top:8px">Classic token with <code>repo</code> scope, or a fine-grained token with Administration, Contents and Pages (read and write). It stays in this tab and is only sent to api.github.com.</p>
+<section id="login">
+  <button id="signin" type="button">Sign in with GitLab</button>
+  <p class="hint err" id="loginMsg" style="margin-top:10px"></p>
 </section>
 
-<section id="album" hidden>
-  <h2>Album</h2>
-  <div class="modes" role="radiogroup" aria-label="Album choice">
-    <label><input type="radio" name="mode" value="existing" checked>Existing album</label>
-    <label><input type="radio" name="mode" value="new">New album</label>
-  </div>
-  <div id="existingBox" class="field" style="margin-top:0">
-    <select id="sel" aria-label="Choose an album"></select>
-    <small id="emptyMsg" hidden>No repositories are tagged <code>album</code> yet. Create a new album, or add the topic to a repository.</small>
-  </div>
-  <div id="newBox" hidden>
-    <div class="field" style="margin-top:0">
-      <input id="newName" type="text" placeholder="Album name (required)" aria-label="New album name" required>
-      <small id="slugMsg">Repository name: —</small>
-    </div>
-    <div class="field"><label><input type="checkbox" id="pub" checked> Public (GitHub Pages on free plans needs a public repository)</label></div>
-  </div>
-</section>
+<section id="app" hidden>
+  <div class="row bar"><span id="who" class="ok"></span><button class="ghost" id="signout" type="button">Sign out</button></div>
 
-<section id="files" hidden>
-  <h2>Files</h2>
-  <div id="drop">
-    <p>Drop files or a folder here</p>
-    <div class="row">
-      <button class="ghost" id="pickFiles" type="button">Choose files</button>
-      <button class="ghost" id="pickDir" type="button">Choose folder</button>
-    </div>
+  <div class="field">
+    <h2>Project name</h2>
+    <input id="name" type="text" placeholder="Required" aria-label="Project name">
+    <small id="slugMsg">Project path: —</small>
   </div>
-  <input id="fileIn" type="file" multiple hidden>
-  <input id="dirIn" type="file" webkitdirectory hidden>
-  <ul id="list"></ul>
-  <div class="field"><input id="msg" type="text" value="Add files via album uploader" aria-label="Commit message"></div>
-  <div class="field"><button id="go" disabled>Upload and refresh Pages</button></div>
-  <div id="bar" hidden><i></i></div>
+
+  <div class="field">
+    <h2>Site template</h2>
+    <p class="hint" id="tplMsg">Using the built-in template.</p>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" id="tplFileBtn" type="button">Choose template.html</button>
+      <button class="ghost" id="tplDirBtn" type="button">Choose template folder</button>
+      <button class="ghost" id="tplReset" type="button">Use built-in</button>
+    </div>
+    <small>Placeholders: <code>{{TITLE}}</code> (project name) and <code>{{ITEMS}}</code> (your uploaded files). The result is saved as <code>index.html</code>.</small>
+  </div>
+
+  <div class="field">
+    <h2>Files</h2>
+    <div id="drop">
+      <p>Drop files or a folder here</p>
+      <div class="row">
+        <button class="ghost" id="pickFiles" type="button">Choose files</button>
+        <button class="ghost" id="pickDir" type="button">Choose folder</button>
+      </div>
+    </div>
+    <ul id="list"></ul>
+  </div>
+
+  <div class="field"><button id="go" disabled>Upload (creates a private project if needed)</button></div>
+  <div id="prog" hidden><i></i></div>
   <div id="log" aria-live="polite"></div>
 </section>
+
+<input id="fileIn" type="file" multiple hidden>
+<input id="dirIn" type="file" webkitdirectory hidden>
+<input id="tplFile" type="file" accept=".html,.htm" hidden>
+<input id="tplDir" type="file" webkitdirectory hidden>
 </main>
 
 <script>
-const $ = s => document.querySelector(s), API = 'https://api.github.com';
-let token = '', user = '', files = [], busy = false;
+/* The Application ID is public. Never put the application secret in this file: the page is public on GitHub Pages. */
+const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/album-uploader.html', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
+const $ = s => document.querySelector(s);
+const redirect = CFG.redirect; // must match the redirect URI registered in the GitLab application exactly
+const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const store = { get: k => { try { return sessionStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { sessionStorage.setItem(k, v) } catch {} } };
-const mode = () => document.querySelector('input[name=mode]:checked').value;
-const slug = s => s.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').replace(/^\.+/, '');
+const slug = s => s.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').replace(/^[._-]+/, '');
+let tok = null; try { tok = JSON.parse(ls.get('gl_tok')) } catch {}
+let user = '', files = [], tpl = null, busy = false;
 
-async function gh(p, o = {}, n = 3) {
-  const h = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-  if (o.body) h['Content-Type'] = 'application/json';
-  const r = await fetch(API + p, { ...o, headers: h });
+/* ---------- OAuth (authorization code + PKCE, no secret) ---------- */
+const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('') };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+$('#signin').onclick = async () => {
+  const v = rnd(64), s = rnd(24); ls.set('gl_v', v); ls.set('gl_s', s);
+  const c = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  location.href = CFG.host + '/oauth/authorize?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: redirect, response_type: 'code', state: s, scope: CFG.scope, code_challenge: c, code_challenge_method: 'S256' });
+};
+async function tokenReq(params) {
+  const r = await fetch(CFG.host + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CFG.clientId, redirect_uri: redirect, ...params }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.error || 'HTTP ' + r.status);
+  tok = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 7200) * 1000 }; ls.set('gl_tok', JSON.stringify(tok));
+}
+function signOut(msg) {
+  ls.del('gl_tok'); tok = null; $('#app').hidden = true; $('#login').hidden = false; $('#loginMsg').textContent = msg || '';
+}
+$('#signout').onclick = () => signOut('Signed out.');
+
+async function gl(p, o = {}, again = true) {
+  const h = { Authorization: 'Bearer ' + (tok && tok.access) }; if (o.body) h['Content-Type'] = 'application/json';
+  const r = await fetch(CFG.host + '/api/v4' + p, { ...o, headers: h });
   if (r.status === 204) return null;
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    if (n > 0 && (r.status === 429 || (r.status === 403 && /rate limit/i.test(j.message || '')))) {
-      await sleep((4 - n) * 5000 + 3000); return gh(p, o, n - 1);
-    }
-    const e = new Error(j.message || 'HTTP ' + r.status); e.status = r.status; throw e;
+  if (r.status === 401 && again) { // access tokens expire: refresh once, otherwise sign in again
+    try { await tokenReq({ grant_type: 'refresh_token', refresh_token: tok && tok.refresh }) } catch { signOut('Your session expired. Please sign in again.'); throw new Error('Signed out') }
+    return gl(p, o, false);
   }
+  if (!r.ok) { const m = j.message || j.error_description || j.error; const e = new Error(m ? (typeof m === 'string' ? m : JSON.stringify(m)) : 'HTTP ' + r.status); e.status = r.status; throw e }
   return j;
 }
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('code') || q.get('error')) {
+    history.replaceState(null, '', redirect);
+    if (q.get('error')) { $('#loginMsg').textContent = q.get('error_description') || q.get('error'); return }
+    try {
+      if (q.get('state') !== ls.get('gl_s')) throw new Error('Sign-in could not be verified. Please try again.');
+      await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), code_verifier: ls.get('gl_v') });
+    } catch (e) { $('#loginMsg').textContent = 'Sign-in failed: ' + e.message; return }
+    ls.del('gl_v'); ls.del('gl_s');
+  }
+  if (!tok) return;
+  try {
+    const u = await gl('/user'); user = u.username;
+    $('#who').textContent = 'Signed in to ' + CFG.host.replace(/^https?:\/\//, '') + ' as ' + user;
+    $('#login').hidden = true; $('#app').hidden = false;
+  } catch (e) { if (e.message !== 'Signed out') signOut('Could not load your account: ' + e.message) }
+}
 
+/* ---------- form ---------- */
+$('#name').oninput = () => { $('#slugMsg').textContent = 'Project path: ' + (slug($('#name').value) || '—'); update() };
+function update() { $('#go').disabled = busy || !slug($('#name').value) || files.length === 0 }
 function log(text, cls, href) {
   const d = document.createElement('div'); if (cls) d.className = cls;
   if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; d.append(a) } else d.textContent = text;
-  $('#log').append(d); return d;
+  $('#log').append(d);
 }
+const setBar = p => { $('#prog i').style.width = Math.round(p * 100) + '%' };
 
-/* ---------- connect + albums ---------- */
-async function connect(t) {
-  token = t.trim(); if (!token) return;
-  $('#authMsg').textContent = 'Connecting…'; $('#authMsg').className = 'hint';
-  try {
-    user = (await gh('/user')).login; store.set('gh_token', token);
-    $('#authMsg').textContent = 'Connected as ' + user + '.'; $('#authMsg').className = 'hint ok';
-    $('#album').hidden = $('#files').hidden = false;
-    await loadAlbums();
-  } catch (e) { $('#authMsg').textContent = 'Could not connect: ' + e.message; $('#authMsg').className = 'hint err'; }
-}
-async function loadAlbums() {
-  const all = [];
-  for (let p = 1; ; p++) {
-    const b = await gh(`/user/repos?per_page=100&page=${p}&affiliation=owner&sort=updated`);
-    all.push(...b); if (b.length < 100) break;
-  }
-  const albums = all.filter(r => (r.topics || []).includes('album'));
-  const sel = $('#sel'); sel.replaceChildren(...albums.map(r => new Option(r.name + (r.private ? ' (private)' : ''), r.name)));
-  $('#emptyMsg').hidden = albums.length > 0; sel.hidden = albums.length === 0;
-  update();
-}
-
-/* ---------- inputs ---------- */
-document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => {
-  $('#existingBox').hidden = mode() !== 'existing'; $('#newBox').hidden = mode() !== 'new'; update();
-});
-$('#newName').oninput = () => { $('#slugMsg').textContent = 'Repository name: ' + (slug($('#newName').value) || '—'); update(); };
-$('#sel').onchange = update;
-$('#connect').onclick = () => connect($('#tok').value);
-$('#tok').onkeydown = e => { if (e.key === 'Enter') connect($('#tok').value) };
 $('#pickFiles').onclick = () => $('#fileIn').click();
 $('#pickDir').onclick = () => $('#dirIn').click();
-for (const id of ['#fileIn', '#dirIn']) $(id).onchange = e => {
-  setFiles([...e.target.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f }))); e.target.value = '';
-};
-
+for (const id of ['#fileIn', '#dirIn']) $(id).onchange = e => { setFiles([...e.target.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f }))); e.target.value = '' };
 const drop = $('#drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over') };
 drop.ondragleave = () => drop.classList.remove('over');
@@ -179,84 +185,133 @@ function setFiles(list) {
   if (files.length > 200) { const li = document.createElement('li'); li.textContent = `…and ${files.length - 200} more`; ul.append(li) }
   update();
 }
-function update() {
-  const albumOk = mode() === 'existing' ? !!$('#sel').value : !!slug($('#newName').value);
-  $('#go').disabled = busy || !albumOk || files.length === 0;
+
+/* ---------- template ---------- */
+const DEFAULT_TPL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{TITLE}}</title><style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f4f6f8;color:#16212b}main{max-width:1000px;margin:0 auto;padding:32px 16px}h1{font:400 2rem Georgia,serif}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}figure{margin:0}img{width:100%;height:auto;display:block;border-radius:4px}</style></head><body><main><h1>{{TITLE}}</h1><div class="grid">{{ITEMS}}</div></main></body></html>`;
+$('#tplFileBtn').onclick = () => $('#tplFile').click();
+$('#tplDirBtn').onclick = () => $('#tplDir').click();
+$('#tplReset').onclick = () => { tpl = null; $('#tplMsg').textContent = 'Using the built-in template.' };
+$('#tplFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  tpl = { html: await f.text(), assets: [{ path: 'template.html', file: f }] }; $('#tplMsg').textContent = 'Template: ' + f.name;
+};
+$('#tplDir').onchange = async e => {
+  const all = [...e.target.files].map(f => ({ path: f.webkitRelativePath.split('/').slice(1).join('/'), file: f })).filter(f => f.path && !/(^|\/)\.git\//.test(f.path));
+  e.target.value = '';
+  const t = all.filter(f => /(^|\/)template\.html$/i.test(f.path)).sort((a, b) => a.path.length - b.path.length)[0];
+  if (!t) { $('#tplMsg').textContent = 'No template.html found in that folder.'; return }
+  tpl = { html: await t.file.text(), assets: all }; $('#tplMsg').textContent = `Template folder: ${all.length} files, using ${t.path}`;
+};
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const href = p => p.split('/').map(encodeURIComponent).join('/');
+const IMG = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
+function buildIndex(title, paths) {
+  const items = paths.map(p => IMG.test(p)
+    ? `<figure><img src="${href(p)}" alt="${esc(p)}" loading="lazy"></figure>`
+    : `<p><a href="${href(p)}">${esc(p)}</a></p>`).join('\n');
+  let html = (tpl ? tpl.html : DEFAULT_TPL).replaceAll('{{TITLE}}', () => esc(title));
+  if (html.includes('{{ITEMS}}')) return html.replace('{{ITEMS}}', () => items);
+  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, () => items + '</body>') : html + items;
 }
 
-/* ---------- publish ---------- */
-const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f) });
-async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) await fn(items[i++]) })) }
+/* ---------- create project + upload ---------- */
+const CI = `pages:
+  image: alpine:latest
+  stage: deploy
+  script:
+    - mkdir -p public
+    - find . -maxdepth 1 ! -name . ! -name .git ! -name public ! -name .gitlab-ci.yml -exec cp -r {} public/ \\;
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+`;
+const fileB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f) });
+const textB64 = s => { let x = ''; new TextEncoder().encode(s).forEach(c => x += String.fromCharCode(c)); return btoa(x) };
 
 $('#go').onclick = async () => {
-  busy = true; update(); $('#log').replaceChildren(); $('#bar').hidden = false; setBar(0);
-  try {
-    let repo;
-    if (mode() === 'new') {
-      const name = slug($('#newName').value);
-      log(`Creating repository ${name}…`);
-      try {
-        repo = await gh('/user/repos', { method: 'POST', body: JSON.stringify({ name, private: !$('#pub').checked, auto_init: true, description: 'Photo album' }) });
-      } catch (e) {
-        if (e.status === 422) throw new Error(`A repository named ${name} already exists. Choose it under Existing album, or use another name.`);
-        throw e;
-      }
-      await gh(`/repos/${repo.owner.login}/${repo.name}/topics`, { method: 'PUT', body: JSON.stringify({ names: ['album'] }) });
-      log('Tagged with topic album.', 'ok');
-    } else {
-      repo = await gh(`/repos/${user}/${$('#sel').value}`);
-    }
-    const o = repo.owner.login, n = repo.name, br = repo.default_branch;
-
-    let ref;
-    for (let i = 0; i < 6; i++) {
-      try { ref = await gh(`/repos/${o}/${n}/git/ref/heads/${br}`); break }
-      catch (e) { if (i === 5) throw new Error(e.message + ' (an empty repository needs a first commit, such as a README).'); await sleep(1500) }
-    }
-    const base = await gh(`/repos/${o}/${n}/git/commits/${ref.object.sha}`);
-
-    const big = files.filter(f => f.file.size > 100 * 1024 * 1024);
-    big.forEach(f => log(`Skipped ${f.path}: over GitHub’s 100 MB file limit.`, 'err'));
-    const todo = files.filter(f => !big.includes(f)), tree = []; let done = 0;
-    log(`Uploading ${todo.length} file${todo.length === 1 ? '' : 's'}…`);
-    await pool(todo, 3, async f => {
-      const blob = await gh(`/repos/${o}/${n}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: await b64(f.file), encoding: 'base64' }) });
-      tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha }); setBar(++done / todo.length * 0.85);
-    });
-    if (!tree.length) throw new Error('No files to upload.');
-
-    const t = await gh(`/repos/${o}/${n}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: base.tree.sha, tree }) });
-    const c = await gh(`/repos/${o}/${n}/git/commits`, { method: 'POST', body: JSON.stringify({ message: $('#msg').value.trim() || 'Add files via album uploader', tree: t.sha, parents: [ref.object.sha] }) });
-    await gh(`/repos/${o}/${n}/git/refs/heads/${br}`, { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) });
-    log(`Committed to ${br}.`, 'ok'); setBar(0.9);
-
-    log('Refreshing GitHub Pages…');
-    try { await gh(`/repos/${o}/${n}/pages`, { method: 'POST', body: JSON.stringify({ source: { branch: br, path: '/' } }) }) } catch {}
-    try { await gh(`/repos/${o}/${n}/pages/builds`, { method: 'POST' }) } catch {}
-    let site = null; try { site = (await gh(`/repos/${o}/${n}/pages`)).html_url } catch {}
-    if (!site) log('Pages is not enabled for this repository (private repositories need a paid plan). Files are uploaded.', 'err');
-    else {
-      let built = false;
-      for (let i = 0; i < 25 && !built; i++) {
-        await sleep(3000);
-        const b = await gh(`/repos/${o}/${n}/pages/builds/latest`).catch(() => null);
-        if (b && b.commit === c.sha) {
-          if (b.status === 'built') built = true;
-          if (b.status === 'errored') { log('Pages build failed: ' + ((b.error && b.error.message) || 'unknown error'), 'err'); break }
-        }
-      }
-      log(built ? 'Pages site is live and up to date.' : 'Pages is still building; it will update shortly.', built ? 'ok' : '');
-      log(site, '', site);
-    }
-    log('Open repository', '', repo.html_url); setBar(1);
-    $('#list').replaceChildren(); files = [];
-    if (mode() === 'new') await loadAlbums();
-  } catch (e) { log('Error: ' + e.message, 'err'); }
+  busy = true; update(); $('#log').replaceChildren(); $('#prog').hidden = false; setBar(0);
+  try { await publish() } catch (e) { if (e.message !== 'Signed out') log('Error: ' + e.message, 'err') }
   busy = false; update();
 };
-function setBar(p) { $('#bar i').style.width = Math.round(p * 100) + '%' }
+async function publish() {
+  const enc = encodeURIComponent, title = $('#name').value.trim(), path = slug(title);
+  let proj = await gl(`/projects/${enc(user + '/' + path)}`).catch(e => { if (e.status === 404) return null; throw e });
+  if (proj) {
+    log(`Project ${path} already exists; uploading into it.`, 'ok');
+    if (proj.visibility !== 'private') log(`Note: this project is ${proj.visibility}; its visibility was left unchanged.`, 'err');
+    if (proj.pages_access_level === 'disabled') {
+      proj = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ pages_access_level: 'private' }) });
+      log('Pages was off; enabled it for project members only.', 'ok');
+    }
+  } else {
+    log(`Creating private project ${path}…`);
+    try {
+      proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Private album', pages_access_level: 'private' }) });
+    } catch (e) { if (e.status === 400 || e.status === 409) throw new Error(`Could not create ${path}: ${e.message}`); throw e }
+    log('Project created.', 'ok');
+    const p2 = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: 'private' }) });
+    if (p2.visibility !== 'private' || p2.pages_access_level !== 'private') throw new Error('Could not make the project and its Pages site private.');
+    log('Project and Pages site are private (project members only).', 'ok');
+  }
 
-const saved = store.get('gh_token'); if (saved) { $('#tok').value = saved; connect(saved) }
+  let br = proj.default_branch || 'main';
+  for (let i = 0; ; i++) {
+    try { await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`); break }
+    catch (e) { if (i === 8) throw new Error('The new project has no branch yet. Try again in a moment.'); await sleep(1500); br = (await gl(`/projects/${proj.id}`)).default_branch || br }
+  }
+  const have = new Set();
+  for (let p = 1; ; p++) {
+    let b; try { b = await gl(`/projects/${proj.id}/repository/tree?recursive=true&ref=${enc(br)}&per_page=100&page=${p}`) } catch { break }
+    b.forEach(x => x.type === 'blob' && have.add(x.path)); if (b.length < 100) break;
+  }
+
+  const entries = new Map();
+  (tpl ? tpl.assets : []).forEach(f => entries.set(f.path, { file: f.file }));
+  files.forEach(f => entries.set(f.path, { file: f.file }));
+  const skip = new Set(['index.html', 'template.html', 'README.md', '.gitlab-ci.yml', ...(tpl ? tpl.assets.map(f => f.path) : [])]);
+  const paths = [...new Set([...[...have].filter(p => IMG.test(p)), ...files.map(f => f.path)])].filter(p => !skip.has(p));
+  entries.set('index.html', { text: buildIndex(title, paths) });
+  if (!entries.has('.gitlab-ci.yml') && !have.has('.gitlab-ci.yml')) entries.set('.gitlab-ci.yml', { text: CI });
+  let list = [...entries].map(([p, v]) => ({ path: p, ...v, size: v.file ? v.file.size : v.text.length }));
+  list.filter(f => f.size > 100 * 1024 * 1024).forEach(f => log(`Skipped ${f.path}: over the 100 MB file limit.`, 'err'));
+  list = list.filter(f => f.size <= 100 * 1024 * 1024);
+
+  const batches = []; let cur = [], sz = 0;
+  for (const f of list) { if (cur.length && (sz + f.size > 5e6 || cur.length >= 50)) { batches.push(cur); cur = []; sz = 0 } cur.push(f); sz += f.size }
+  batches.push(cur);
+  log(`Uploading ${list.length} file${list.length === 1 ? '' : 's'} in ${batches.length} commit${batches.length === 1 ? '' : 's'}…`);
+  for (let i = 0; i < batches.length; i++) {
+    const actions = await Promise.all(batches[i].map(async f => ({ action: have.has(f.path) ? 'update' : 'create', file_path: f.path, content: f.file ? await fileB64(f.file) : textB64(f.text), encoding: 'base64' })));
+    const msg = 'Add album files' + (i < batches.length - 1 ? ' [ci skip]' : '');
+    try { await gl(`/projects/${proj.id}/repository/commits`, { method: 'POST', body: JSON.stringify({ branch: br, commit_message: msg, actions }) }) }
+    catch (e) { if (!/no changes|not changed|empty/i.test(e.message)) throw e; log(`No changes in part ${i + 1}.`) }
+    setBar((i + 1) / batches.length * 0.85);
+  }
+  const head = (await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`)).commit.id;
+  log(`Committed to ${br}.`, 'ok'); setBar(0.9);
+
+  log('Deploying GitLab Pages…');
+  let pl = null;
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    pl = ((await gl(`/projects/${proj.id}/pipelines?sha=${head}&per_page=1`).catch(() => [])) || [])[0] || null;
+    if (!pl && i === 3) pl = await gl(`/projects/${proj.id}/pipeline?ref=${enc(br)}`, { method: 'POST' }).catch(() => null);
+    if (pl && ['success', 'failed', 'canceled', 'skipped'].includes(pl.status)) break;
+  }
+  if (pl && pl.status === 'success') log('Pages deployed.', 'ok');
+  else if (pl && pl.status === 'failed') log('The Pages pipeline failed. New gitlab.com accounts may need identity verification before jobs can run.', 'err', pl.web_url);
+  else log(pl ? 'Pages is still deploying; it will be live shortly.' : 'No pipeline ran. Check that CI/CD is enabled for the project.', pl ? '' : 'err');
+
+  let site = null; try { site = (await gl(`/projects/${proj.id}/pages`)).url } catch {}
+  if (!site && CFG.host === 'https://gitlab.com') { const parts = proj.path_with_namespace.toLowerCase().split('/'); site = `https://${parts[0]}.gitlab.io/${parts.slice(1).join('/')}/` }
+  if (site) { log('Private site (sign in to GitLab as a project member):'); log(site, '', site) }
+  log('Open project', '', proj.web_url); setBar(1);
+  $('#list').replaceChildren(); files = [];
+}
+
+boot();
 </script>
 </body>
 </html>
