@@ -16,7 +16,7 @@ h2{font-size:1rem;margin:0 0 8px}
 section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;margin-top:16px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .bar{justify-content:space-between;align-items:center}
-input[type=text]{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+input[type=text],textarea{resize:vertical;width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
 button{font:inherit;padding:9px 16px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 button.ghost{background:transparent;color:var(--accent)}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -58,6 +58,16 @@ code{font-size:.85em}
   </div>
 
   <div class="field">
+    <h2>Gallery title</h2>
+    <input id="title" type="text" placeholder="Shown at the top of the gallery page" aria-label="Gallery title">
+    <small>Required for a new project. For an existing one, leave blank to keep the current title.</small>
+  </div>
+  <div class="field">
+    <h2>Description</h2>
+    <textarea id="desc" rows="3" placeholder="A short description (optional)" aria-label="Gallery description"></textarea>
+  </div>
+
+  <div class="field">
     <h2>Site template</h2>
     <p class="hint" id="tplMsg">Using the built-in template.</p>
     <div class="row" style="margin-top:8px">
@@ -65,18 +75,19 @@ code{font-size:.85em}
       <button class="ghost" id="tplDirBtn" type="button">Choose template folder</button>
       <button class="ghost" id="tplReset" type="button">Use built-in</button>
     </div>
-    <small>Placeholders: <code>{{TITLE}}</code> (project name) and <code>{{ITEMS}}</code> (your uploaded files). The result is saved as <code>index.html</code>.</small>
+    <small>Placeholders: <code>{{TITLE}}</code>, <code>{{DESCRIPTION}}</code> and <code>{{ITEMS}}</code> (every image and video in the project). The result is saved as <code>index.html</code>.</small>
   </div>
 
   <div class="field">
     <h2>Files</h2>
     <div id="drop">
-      <p>Drop files or a folder here</p>
+      <p>Drop images and videos, or one folder of them<br><small style="color:var(--muted)">No zip files, no nested folders</small></p>
       <div class="row">
         <button class="ghost" id="pickFiles" type="button">Choose files</button>
         <button class="ghost" id="pickDir" type="button">Choose folder</button>
       </div>
     </div>
+    <p class="hint err" id="fileMsg" role="alert" style="margin-top:10px"></p>
     <ul id="list"></ul>
   </div>
 
@@ -85,7 +96,7 @@ code{font-size:.85em}
   <div id="log" aria-live="polite"></div>
 </section>
 
-<input id="fileIn" type="file" multiple hidden>
+<input id="fileIn" type="file" accept="image/*,video/*" multiple hidden>
 <input id="dirIn" type="file" webkitdirectory hidden>
 <input id="tplFile" type="file" accept=".html,.htm" hidden>
 <input id="tplDir" type="file" webkitdirectory hidden>
@@ -179,15 +190,63 @@ async function walk(en, path = '') {
   do { b = await new Promise(r => rd.readEntries(r, () => r([]))); all.push(...b) } while (b.length);
   return (await Promise.all(all.map(x => walk(x, path + en.name + '/')))).flat();
 }
+const ARCHIVE = /\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/i;
 function setFiles(list) {
-  files = list.filter(f => !/(^|\/)\.git\//.test(f.path) && !/(^|\/)\.DS_Store$/.test(f.path));
+  const cand = list.filter(f => !/(^|\/)\.git\//.test(f.path) && !/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(f.path));
+  const bad = cand.filter(f => !MEDIA(f.path)), nested = cand.filter(f => f.path.split('/').length > 2), problems = [];
+  const names = a => a.slice(0, 5).map(f => f.path).join(', ') + (a.length > 5 ? `, and ${a.length - 5} more` : '');
+  if (!cand.length) problems.push('No files found.');
+  if (bad.length) problems.push((bad.some(f => ARCHIVE.test(f.path)) ? 'Zip and other archives are not allowed. ' : '') + 'Only images and videos can be uploaded. Remove: ' + names(bad));
+  if (nested.length) problems.push('Nested folders are not allowed (one folder level at most): ' + names(nested));
+  $('#fileMsg').textContent = problems.length ? 'Nothing was added. ' + problems.join(' ') : '';
+  if (problems.length) return;
+  files = cand;
   const ul = $('#list'); ul.replaceChildren(...files.slice(0, 200).map(f => { const li = document.createElement('li'); li.textContent = f.path; return li }));
   if (files.length > 200) { const li = document.createElement('li'); li.textContent = `…and ${files.length - 200} more`; ul.append(li) }
   update();
 }
 
 /* ---------- template ---------- */
-const DEFAULT_TPL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{TITLE}}</title><style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f4f6f8;color:#16212b}main{max-width:1000px;margin:0 auto;padding:32px 16px}h1{font:400 2rem Georgia,serif}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}figure{margin:0}img{width:100%;height:auto;display:block;border-radius:4px}</style></head><body><main><h1>{{TITLE}}</h1><div class="grid">{{ITEMS}}</div></main></body></html>`;
+const DEFAULT_TPL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{TITLE}}</title><meta name="description" content="{{DESCRIPTION}}"><style>
+:root{--bg:#f4f6f8;--ink:#16212b;--muted:#566674;--accent:#0b5d63;--card:#dfe5ea}
+@media(prefers-color-scheme:dark){:root{--bg:#10171d;--ink:#e6edf2;--muted:#93a4b1;--accent:#4fb3ba;--card:#1d2933}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{max-width:720px;margin:0 auto;padding:56px 20px 24px;text-align:center}
+h1{font:400 clamp(2rem,6vw,3.2rem)/1.1 Georgia,serif;margin:0 0 12px}
+header p{margin:0;color:var(--muted);font-size:1.05rem}header p:empty{display:none}
+nav{display:flex;gap:8px;justify-content:center;margin:20px 0 0}
+nav button{font:inherit;font-size:.9rem;padding:6px 14px;border:1px solid var(--accent);border-radius:999px;background:transparent;color:var(--accent);cursor:pointer}
+nav button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+main{max-width:1200px;margin:0 auto;padding:8px 16px 64px}
+.grid{columns:260px;column-gap:12px}
+.item{break-inside:avoid;margin:0 0 12px;position:relative;cursor:zoom-in;border-radius:6px;overflow:hidden;background:var(--card)}
+.item[hidden]{display:none}
+.item img,.item video{width:100%;display:block}
+.badge{position:absolute;right:8px;bottom:8px;background:#000a;color:#fff;border-radius:999px;padding:2px 9px;font-size:.8rem}
+.empty{text-align:center;color:var(--muted)}
+dialog{border:0;padding:0;background:transparent;max-width:100vw;max-height:100vh;width:100vw;height:100vh}
+dialog::backdrop{background:#000d}
+#stage{display:flex;align-items:center;justify-content:center;height:100%}
+#stage img,#stage video{max-width:94vw;max-height:90vh;border-radius:4px}
+.ctl{position:fixed;top:50%;transform:translateY(-50%);background:#0008;color:#fff;border:0;font-size:1.6rem;padding:10px 14px;border-radius:6px;cursor:pointer}
+#prev{left:12px}#next{right:12px}#x{top:16px;right:16px;transform:none}
+</style></head><body>
+<header><h1>{{TITLE}}</h1><p>{{DESCRIPTION}}</p><nav id="nav"></nav></header>
+<main><div class="grid">{{ITEMS}}</div><p class="empty" id="empty" hidden>No photos or videos yet.</p></main>
+<dialog id="lb"><div id="stage"></div><button class="ctl" id="prev" aria-label="Previous">&#8249;</button><button class="ctl" id="next" aria-label="Next">&#8250;</button><button class="ctl" id="x" aria-label="Close">&#10005;</button></dialog>
+<script>
+(function(){var it=[].slice.call(document.querySelectorAll('.item')),lb=document.getElementById('lb'),st=document.getElementById('stage'),nav=document.getElementById('nav'),cur=0,vis=it;
+function counts(){var im=it.filter(function(e){return e.dataset.type==='image'}).length,vd=it.length-im;return [['all','All ('+it.length+')'],['image','Photos ('+im+')'],['video','Videos ('+vd+')']].filter(function(f,i){return i===0||(i===1?im:vd)>0})}
+function filt(f){it.forEach(function(e){e.hidden=f!=='all'&&e.dataset.type!==f});vis=it.filter(function(e){return !e.hidden});[].forEach.call(nav.children,function(b){b.setAttribute('aria-pressed',b.dataset.f===f)})}
+counts().forEach(function(c){var b=document.createElement('button');b.textContent=c[1];b.dataset.f=c[0];b.onclick=function(){filt(c[0])};nav.appendChild(b)});
+if(!it.length){document.getElementById('empty').hidden=false;nav.hidden=true}else filt('all');
+function show(i){if(!vis.length)return;cur=(i+vis.length)%vis.length;var m=vis[cur].firstElementChild,n=document.createElement(m.tagName==='VIDEO'?'video':'img');n.src=m.getAttribute('src').split('#')[0];if(n.tagName==='VIDEO'){n.controls=true;n.autoplay=true}else n.alt=m.alt;st.replaceChildren(n);if(!lb.open)lb.showModal()}
+it.forEach(function(e){e.onclick=function(){show(vis.indexOf(e))}});
+document.getElementById('prev').onclick=function(){show(cur-1)};document.getElementById('next').onclick=function(){show(cur+1)};document.getElementById('x').onclick=function(){lb.close()};
+lb.onclose=function(){st.replaceChildren()};lb.onclick=function(e){if(e.target===lb||e.target===st)lb.close()};
+document.onkeydown=function(e){if(!lb.open)return;if(e.key==='ArrowLeft')show(cur-1);if(e.key==='ArrowRight')show(cur+1)};
+})();
+<\/script></body></html>`;
 $('#tplFileBtn').onclick = () => $('#tplFile').click();
 $('#tplDirBtn').onclick = () => $('#tplDir').click();
 $('#tplReset').onclick = () => { tpl = null; $('#tplMsg').textContent = 'Using the built-in template.' };
@@ -204,12 +263,12 @@ $('#tplDir').onchange = async e => {
 };
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const href = p => p.split('/').map(encodeURIComponent).join('/');
-const IMG = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
-function buildIndex(title, paths) {
-  const items = paths.map(p => IMG.test(p)
-    ? `<figure><img src="${href(p)}" alt="${esc(p)}" loading="lazy"></figure>`
-    : `<p><a href="${href(p)}">${esc(p)}</a></p>`).join('\n');
-  let html = (tpl ? tpl.html : DEFAULT_TPL).replaceAll('{{TITLE}}', () => esc(title));
+const IMG = /\.(png|jpe?g|gif|webp|svg|avif)$/i, VID = /\.(mp4|webm|mov|m4v|ogv)$/i, MEDIA = p => IMG.test(p) || VID.test(p);
+function buildIndex(title, desc, paths) {
+  const items = paths.map(p => VID.test(p)
+    ? `<figure class="item" data-type="video"><video src="${href(p)}#t=0.1" preload="metadata" muted playsinline></video><span class="badge">&#9654;</span></figure>`
+    : `<figure class="item" data-type="image"><img src="${href(p)}" alt="${esc(p)}" loading="lazy"></figure>`).join('\n');
+  let html = (tpl ? tpl.html : DEFAULT_TPL).replaceAll('{{TITLE}}', () => esc(title)).replaceAll('{{DESCRIPTION}}', () => esc(desc));
   if (html.includes('{{ITEMS}}')) return html.replace('{{ITEMS}}', () => items);
   return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, () => items + '</body>') : html + items;
 }
@@ -246,6 +305,7 @@ async function publish() {
       log('Pages was off; enabled it for project members only.', 'ok');
     }
   } else {
+    if (!$('#title').value.trim()) throw new Error('Enter a gallery title for the new project.');
     log(`Creating private project ${path}…`);
     try {
       proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Private album', pages_access_level: 'private' }) });
@@ -271,8 +331,12 @@ async function publish() {
   (tpl ? tpl.assets : []).forEach(f => entries.set(f.path, { file: f.file }));
   files.forEach(f => entries.set(f.path, { file: f.file }));
   const skip = new Set(['index.html', 'template.html', 'README.md', '.gitlab-ci.yml', ...(tpl ? tpl.assets.map(f => f.path) : [])]);
-  const paths = [...new Set([...[...have].filter(p => IMG.test(p)), ...files.map(f => f.path)])].filter(p => !skip.has(p));
-  entries.set('index.html', { text: buildIndex(title, paths) });
+  const paths = [...new Set([...have, ...files.map(f => f.path)])].filter(p => MEDIA(p) && !skip.has(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  let meta = {}; if (have.has('gallery.json')) meta = await gl(`/projects/${proj.id}/repository/files/gallery.json/raw?ref=${enc(br)}`).catch(() => ({}));
+  const gTitle = $('#title').value.trim() || meta.title || title, gDesc = $('#desc').value.trim() || meta.description || '';
+  entries.set('gallery.json', { text: JSON.stringify({ title: gTitle, description: gDesc }, null, 2) });
+  entries.set('index.html', { text: buildIndex(gTitle, gDesc, paths) });
+  log(`Gallery page will show ${paths.length} image/video file${paths.length === 1 ? '' : 's'}.`);
   if (!entries.has('.gitlab-ci.yml') && !have.has('.gitlab-ci.yml')) entries.set('.gitlab-ci.yml', { text: CI });
   let list = [...entries].map(([p, v]) => ({ path: p, ...v, size: v.file ? v.file.size : v.text.length }));
   list.filter(f => f.size > 100 * 1024 * 1024).forEach(f => log(`Skipped ${f.path}: over the 100 MB file limit.`, 'err'));
