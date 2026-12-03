@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Album uploader</title>
+<title>Album Creator</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -43,10 +43,9 @@
       </div>
     </div>
     <nav>
-      <button class="navi on" id="tabUp" type="button"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+      <button class="navi on" id="tabUp" type="button"><svg class="ic"><use href="#i-add"/></svg>New</button>
       <button class="navi" id="tabMg" type="button"><svg class="ic"><use href="#i-folder"/></svg>My albums</button>
     </nav>
-    <div class="store"><div class="meter"><i id="navMeter"></i></div><span id="navStore">Open My albums to see storage</span></div>
   </aside>
 
   <main class="content">
@@ -54,7 +53,7 @@
       <h1 class="h">Upload</h1>
       <div class="card">
         <label class="tf"><input id="name" type="text" placeholder=" " autocomplete="off"><span>Album name</span></label>
-        <p class="sup" id="slugMsg">Project path: —</p>
+        <p class="sup" id="slugMsg">Album path: —</p>
         <label class="tf"><input id="title" type="text" placeholder=" " autocomplete="off"><span>Gallery title</span></label>
         <p class="sup">Required for a new album. Leave it empty to keep the current title.</p>
         <label class="tf"><textarea id="desc" rows="3" placeholder=" "></textarea><span>Description (optional)</span></label>
@@ -81,6 +80,18 @@
     </section>
   </main>
 </div>
+
+<dialog id="appDialog" class="app-dialog" aria-labelledby="dialogTitle" aria-describedby="dialogMessage">
+  <form id="appDialogForm" method="dialog">
+    <h2 id="dialogTitle"></h2>
+    <p id="dialogMessage"></p>
+    <input id="dialogInput" type="text" autocomplete="off" hidden>
+    <div class="dialog-actions">
+      <button class="ghost" id="dialogCancel" type="button">Cancel</button>
+      <button class="btn" id="dialogConfirm" type="submit">OK</button>
+    </div>
+  </form>
+</dialog>
 
 <input id="fileIn" type="file" accept="image/*,video/*" multiple hidden>
 <input id="dirIn" type="file" webkitdirectory hidden>
