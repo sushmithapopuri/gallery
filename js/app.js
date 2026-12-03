@@ -53,7 +53,7 @@ async function boot() {
   if (!tok) return;
   try {
     const u = await gl('/user'); user = u.username;
-    $('#who').textContent = 'Signed in to ' + CFG.host.replace(/^https?:\/\//, '') + ' as ' + user;
+    $('#who').textContent = 'Signed in as ' + user;
     $('#login').hidden = true; $('#app').hidden = false;
   } catch (e) { if (e.message !== 'Signed out') signOut('Could not load your account: ' + e.message) }
 }
