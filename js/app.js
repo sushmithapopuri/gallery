@@ -8,6 +8,38 @@ const slug = s => s.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').
 let tok = null; try { tok = JSON.parse(ls.get('gl_tok')) } catch {}
 let user = '', files = [], busy = false;
 
+function modal({ title, message, value, confirmText = 'OK', cancelText = 'Cancel', requiredValue, readonly = false }) {
+  const dialog = $('#appDialog'), form = $('#appDialogForm'), input = $('#dialogInput'), cancel = $('#dialogCancel'), confirm = $('#dialogConfirm');
+  $('#dialogTitle').textContent = title;
+  $('#dialogMessage').textContent = message;
+  input.hidden = value === undefined;
+  input.readOnly = readonly;
+  input.value = value === undefined ? '' : value;
+  input.setAttribute('aria-label', title);
+  cancel.hidden = cancelText === null;
+  cancel.textContent = cancelText || 'Cancel';
+  confirm.textContent = confirmText;
+  confirm.disabled = requiredValue !== undefined && input.value !== requiredValue;
+  input.oninput = () => { confirm.disabled = requiredValue !== undefined && input.value !== requiredValue };
+
+  return new Promise(resolve => {
+    let result = null;
+    dialog.addEventListener('close', () => resolve(result), { once: true });
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (requiredValue !== undefined && input.value !== requiredValue) return;
+      result = value === undefined ? true : input.value;
+      dialog.close();
+    };
+    cancel.onclick = () => dialog.close();
+    dialog.showModal();
+    if (value !== undefined) {
+      input.focus();
+      input.select();
+    } else confirm.focus();
+  });
+}
+
 /* ---------- OAuth (authorization code + PKCE, no secret) ---------- */
 const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('') };
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -406,7 +438,7 @@ async function loadProjects() {
   if (!projects.length) { $('#mgList').textContent = 'No album projects yet. Upload something first.'; return }
   $('#mgList').innerHTML = '<div class="cols"><table><thead><tr><th>Name</th><th>Storage</th><th class="m">Last modified</th><th>Open</th></tr></thead><tbody>' + projects.map((r, i) => {
     const u = used(r), pc = Math.min(100, u / LIMIT * 100);
-    return `<tr class="row-click" tabindex="0" data-i="${i}"><td><span class="fi"><svg class="ic"><use href="#i-folder"/></svg><span>${esc(r.name)}<span class="pill">${esc(r.visibility)}</span></span></span></td><td>${fmt(u)} of ${gb(LIMIT)}<div class="meter${pc > 90 ? ' hot' : ''}"><i style="width:${pc}%"></i></div></td><td class="m">${new Date(r.last_activity_at).toLocaleDateString()}</td><td data-links="${i}"><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Repo</a> · <span class="hint">site…</span></td></tr>`;
+    return `<tr class="row-click" tabindex="0" data-i="${i}"><td><span class="fi"><svg class="ic"><use href="#i-folder"/></svg><span>${esc(r.name)}<span class="pill">${esc(r.visibility)}</span></span></span></td><td>${fmt(u)} of ${gb(LIMIT)}<div class="meter${pc > 90 ? ' hot' : ''}"><i style="width:${pc}%"></i></div></td><td class="m">${new Date(r.last_activity_at).toLocaleDateString()}</td><td data-links="${i}"><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Open</a> · <span class="hint">site…</span></td></tr>`;
   }).join('') + '</tbody></table></div>';
   const q = projects.map((r, i) => i);
   for (let k = 0; k < 4; k++) (async () => { while (q.length) {
@@ -427,22 +459,23 @@ async function loadMembers(r) {
 async function openProject(i) {
   const r = projects[i], s = r.statistics || {}, d = $('#mgDetail');
   $('#mgList').hidden = true; d.hidden = false;
-  d.innerHTML = `<div class="row bar" style="margin-top:12px"><button class="ghost sm" id="dBack" type="button">← All projects</button><span class="row"><button class="ghost sm" id="dLink" type="button">Copy site link</button><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Open repository</a></span></div>
+  d.innerHTML = `<div class="row bar" style="margin-top:12px"><button class="ghost sm" id="dBack" type="button">← All Albums</button><span class="row"><button class="ghost sm" id="dLink" type="button">Open Gallery</button><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Open Folder</a></span></div>
   <h2 style="margin-top:14px">${esc(r.name)}</h2>
-  <p class="hint">Storage ${fmt(used(r))} of ${gb(LIMIT)} (repository ${fmt(s.repository_size || 0)}, job artifacts ${fmt(s.job_artifacts_size || 0)})</p>
+  <p class="hint">Storage ${fmt(used(r))} of ${gb(LIMIT)}</p>
   <h2>People with access</h2>
-  <p class="hint">Everyone listed can open the private site. Viewers can also see the repository, editors can change it, and managers can manage access.</p>
+  <p class="hint">Everyone listed can open the album. 
+  Viewers can just see the album, editors can change it, 
+  and managers can manage access.</p>
   <div id="mem">Loading…</div>
   <div class="row" style="margin-top:10px"><input id="mUser" type="text" placeholder="Add people: GitLab username or email" aria-label="Username or email" style="flex:1;width:auto"><select id="mRole" aria-label="Role">${roleOpts(20)}</select><button class="sm" id="mAdd" type="button">Share</button></div>
   <p class="hint err" id="mMsg"></p>
-  <h2 style="margin-top:18px">Cleanup</h2>
-  <div class="row"><button class="ghost sm" id="cFiles" type="button">Review files…</button><button class="ghost sm" id="cArt" type="button">Delete job artifacts</button><button class="ghost sm" id="cGc" type="button">Run housekeeping</button><button class="danger sm" id="cDel" type="button">Delete project…</button></div>
-  <p class="hint" style="margin-top:8px">Deleted files stay in Git history, so repository size only drops after GitLab cleans it up.</p>
+  <h2 style="margin-top:18px">Album management</h2>
+  <div class="row"><button class="ghost sm" id="cFiles" type="button">Review files…</button><button class="danger sm" id="cDel" type="button">Delete album</button></div>
   <div id="cOut"></div>`;
   $('#dBack').onclick = loadProjects; loadMembers(r);
   $('#dLink').onclick = async () => {
-    const u = r._site || await siteUrl(r); if (!u) return alert('This album has no site yet.');
-    try { await navigator.clipboard.writeText(u); $('#dLink').textContent = 'Link copied' } catch { prompt('Copy this link:', u) }
+    const u = r._site || await siteUrl(r); if (!u) return modal({ title: 'Gallery unavailable', message: 'This album has no site yet.', cancelText: null });
+    try { await navigator.clipboard.writeText(u); $('#dLink').textContent = 'Link copied' } catch { await modal({ title: 'Copy gallery link', message: 'Copy this link:', value: u, readonly: true, confirmText: 'Done', cancelText: null }) }
   };
   const say = (t, c) => { const p = document.createElement('p'); p.className = 'hint ' + (c || ''); p.textContent = t; $('#cOut').replaceChildren(p) };
 
@@ -463,7 +496,7 @@ async function openProject(i) {
     catch (x) { $('#mMsg').textContent = x.message; loadMembers(r) }
   };
   $('#mem').onclick = async e => {
-    const b = e.target.closest('[data-rm]'); if (!b || !confirm('Remove this member?')) return;
+    const b = e.target.closest('[data-rm]'); if (!b || !await modal({ title: 'Remove member', message: 'Remove this member from the album?', confirmText: 'Remove' })) return;
     try { await gl(`/projects/${r.id}/members/${b.dataset.rm}`, { method: 'DELETE' }); loadMembers(r) } catch (x) { $('#mMsg').textContent = x.message }
   };
 
@@ -475,7 +508,7 @@ async function openProject(i) {
     $('#cOut').innerHTML = `<p class="hint">${paths.length} file${paths.length === 1 ? '' : 's'}. Tick the ones to delete.</p><div style="max-height:220px;overflow:auto;margin:8px 0">` + paths.map((p, k) => `<label style="display:block"><input type="checkbox" data-p="${k}"> ${esc(p)}</label>`).join('') + '</div><button class="danger sm" id="cRun" type="button">Delete selected</button><div id="cMsg"></div>';
     $('#cRun').onclick = async () => {
       const del = [...$('#cOut').querySelectorAll('input:checked')].map(x => paths[+x.dataset.p]);
-      if (!del.length || !confirm(`Delete ${del.length} file(s) from ${r.name}?`)) return;
+      if (!del.length || !await modal({ title: 'Delete files', message: `Delete ${del.length} file(s) from ${r.name}?`, confirmText: 'Delete' })) return;
       try {
         const left = paths.filter(p => !del.includes(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
         let meta = {}, media = null; try { meta = await gl(`/projects/${r.id}/repository/files/gallery.json/raw?ref=${br}`) } catch {}
@@ -489,13 +522,9 @@ async function openProject(i) {
       } catch (e) { $('#cMsg').textContent = 'Delete failed: ' + e.message }
     };
   };
-  $('#cArt').onclick = async () => {
-    if (!confirm('Delete all versions for this album? The latest successful ones are kept.')) return;
-    try { await gl(`/projects/${r.id}/artifacts`, { method: 'DELETE' }); say('Artifact cleanup started.', 'ok') } catch (e) { say(e.message, 'err') }
-  };
-  $('#cGc').onclick = async () => { try { await gl(`/projects/${r.id}/housekeeping`, { method: 'POST' }); say('Housekeeping started.', 'ok') } catch (e) { say(e.message, 'err') } };
   $('#cDel').onclick = async () => {
-    if (prompt(`This permanently deletes the album and its site. Type "${r.path}" to confirm.`) !== r.path) return;
+    const typedPath = await modal({ title: 'Delete album', message: `This permanently deletes the album and its site. Type "${r.path}" to confirm.`, value: '', confirmText: 'Delete album', requiredValue: r.path });
+    if (typedPath !== r.path) return;
     try { await gl(`/projects/${r.id}`, { method: 'DELETE' }); loadProjects() } catch (e) { say(e.message, 'err') }
   };
 }
