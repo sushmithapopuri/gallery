@@ -1,5 +1,5 @@
 /* The Application ID is public. Never put the application secret in this file: the page is public on GitHub Pages. */
-const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/index.html', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
+const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
 const $ = s => document.querySelector(s);
 const redirect = CFG.redirect; // must match the redirect URI registered in the GitLab application exactly
 const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
@@ -7,6 +7,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const slug = s => s.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').replace(/^[._-]+/, '');
 let tok = null; try { tok = JSON.parse(ls.get('gl_tok')) } catch {}
 let user = '', files = [], busy = false;
+let galleryBridge = null;
 
 function modal({ title, message, value, confirmText = 'OK', cancelText = 'Cancel', requiredValue, readonly = false }) {
   const dialog = $('#appDialog'), form = $('#appDialogForm'), input = $('#dialogInput'), cancel = $('#dialogCancel'), confirm = $('#dialogConfirm');
@@ -55,6 +56,8 @@ async function tokenReq(params) {
   tok = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 7200) * 1000 }; ls.set('gl_tok', JSON.stringify(tok));
 }
 function signOut(msg) {
+  if (galleryBridge) { sendGallery({ type: 'gallery-ready', role: 0 }); galleryBridge.connected = false }
+  $('#bridgeView').hidden = true;
   ls.del('gl_tok'); tok = null; $('#app').hidden = true; $('#login').hidden = false; $('#loginMsg').textContent = msg || '';
 }
 $('#signout').onclick = () => signOut('Signed out.');
@@ -88,7 +91,72 @@ async function boot() {
     $('#who').textContent = 'Signed in to ' + CFG.host.replace(/^https?:\/\//, '') + ' as ' + user;
     $('#login').hidden = true; $('#app').hidden = false;
   } catch (e) { if (e.message !== 'Signed out') signOut('Could not load your account: ' + e.message) }
+  if (tok && galleryBridge) await connectGallery();
 }
+
+/* The popup performs writes itself; no OAuth tokens cross the message channel. */
+function restoreGalleryBridge() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  try {
+    if (hash.has('gallery')) {
+      const site = new URL(hash.get('site'));
+      if (!/^\d+$/.test(hash.get('gallery')) || !/^[a-zA-Z0-9_-]{24,128}$/.test(hash.get('channel')) || site.protocol !== 'https:' || site.username || site.password) throw new Error('Invalid gallery connection.');
+      galleryBridge = { projectId: +hash.get('gallery'), origin: site.origin, site: site.origin + site.pathname, channel: hash.get('channel') };
+      sessionStorage.setItem('gallery_bridge', JSON.stringify(galleryBridge));
+      history.replaceState(null, '', location.pathname + location.search);
+    } else {
+      const saved = sessionStorage.getItem('gallery_bridge');
+      if (saved) galleryBridge = JSON.parse(saved);
+    }
+  } catch (e) { $('#loginMsg').textContent = 'Gallery connection failed: ' + e.message }
+}
+function sendGallery(message) {
+  if (galleryBridge && window.opener) window.opener.postMessage({ ...message, channel: galleryBridge.channel }, galleryBridge.origin);
+}
+async function connectGallery() {
+  $('#app').hidden = true; $('#bridgeView').hidden = false;
+  try {
+    if (!window.opener) throw new Error('The gallery window is no longer available. Reconnect from the gallery.');
+    const r = await gl(`/projects/${galleryBridge.projectId}`);
+    if (!await modal({ title: 'Connect gallery', message: `Allow ${galleryBridge.site} to request edits to "${r.name}" as ${user}? Each deletion must be confirmed in this window.`, confirmText: 'Connect' })) {
+      $('#bridgeStatus').textContent = 'Connection canceled.';
+      sendGallery({ type: 'gallery-error', message: 'Gallery connection canceled.' }); return;
+    }
+    galleryBridge.connected = true;
+    sendGallery({ type: 'gallery-ready', role: accessLevel(r) });
+    $('#bridgeStatus').textContent = accessLevel(r) >= 30 ? `Connected to ${r.name}. Select files in the gallery to delete them.` : 'Connected with view-only access. An editor or manager role is required to delete files.';
+  } catch (e) {
+    $('#bridgeStatus').textContent = 'Connection failed: ' + e.message;
+    sendGallery({ type: 'gallery-error', message: 'Connection failed: ' + e.message });
+  }
+}
+window.addEventListener('message', async e => {
+  const b = galleryBridge, m = e.data;
+  if (!b || !b.connected || b.working || e.source !== window.opener || e.origin !== b.origin || !m || m.channel !== b.channel || m.type !== 'gallery-delete' || !Number.isInteger(m.requestId)) return;
+  b.working = true;
+  try {
+    if (!Array.isArray(m.paths) || !m.paths.length || m.paths.some(p => typeof p !== 'string' || !MEDIA(p))) throw new Error('Select valid photos or videos to delete.');
+    const r = await gl(`/projects/${b.projectId}`);
+    if (accessLevel(r) < 30) throw new Error('Only editors, managers, and owners can delete files.');
+    const del = [...new Set(m.paths)];
+    if (!await modal({ title: 'Delete gallery files', message: `Delete ${del.length} file(s) from "${r.name}"?\n${del.join('\n')}\nThe gallery will be rebuilt. Files remain in Git history.`, confirmText: 'Delete' })) {
+      sendGallery({ type: 'gallery-deleted', requestId: m.requestId, canceled: true }); return;
+    }
+    $('#bridgeStatus').textContent = 'Deleting files and rebuilding the gallery…';
+    await deleteMedia(r, del);
+    sendGallery({ type: 'gallery-deleted', requestId: m.requestId, paths: del });
+    $('#bridgeStatus').textContent = `Deleted ${del.length} file(s). GitLab Pages is deploying the updated gallery.`;
+  } catch (x) {
+    $('#bridgeStatus').textContent = 'Delete failed: ' + x.message;
+    sendGallery({ type: 'gallery-error', requestId: m.requestId, message: 'Delete failed: ' + x.message });
+  } finally { b.working = false }
+});
+$('#bridgeClose').onclick = () => {
+  sendGallery({ type: 'gallery-ready', role: 0 });
+  galleryBridge = null; sessionStorage.removeItem('gallery_bridge'); window.close();
+  $('#bridgeStatus').textContent = 'Disconnected. You can close this window.';
+};
+$('#bridgeSignout').onclick = () => signOut('Signed out. Sign in to connect the gallery with another account.');
 
 /* ---------- form ---------- */
 $('#name').oninput = () => { $('#slugMsg').textContent = 'Album path: ' + (slug($('#name').value) || '—'); update() };
@@ -223,15 +291,17 @@ main{margin-left:256px;padding:0 24px 32px}.sb{bottom:24px}
 <symbol id="i-chevr" viewBox="0 0 24 24"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
 </defs></svg>
-<div class="hdr"><div class="bar"><div class="ttl">{{TITLE}}</div><label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search your photos" aria-label="Search"></label><button class="ib" id="zoom" aria-label="Change thumbnail size"><svg class="ic"><use href="#i-grid"/></svg></button><button class="ib" id="bAll" aria-label="Download everything shown"><svg class="ic"><use href="#i-dl"/></svg></button></div></div>
-<div class="cab" id="cab" hidden><button class="ib" id="cx" aria-label="Clear selection"><svg class="ic"><use href="#i-close"/></svg></button><b id="csel">0 selected</b><button class="tb" id="cEvery">Select all</button><button class="ib" id="cFav" aria-label="Add to favorites"><svg class="ic"><use href="#i-favo"/></svg></button><button class="ib" id="cDl" aria-label="Download selected"><svg class="ic"><use href="#i-dl"/></svg></button></div>
+<div class="hdr"><div class="bar"><div class="ttl">{{TITLE}}</div><label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search your photos" aria-label="Search"></label><button class="ib" id="zoom" aria-label="Change thumbnail size"><svg class="ic"><use href="#i-grid"/></svg></button><button class="ib" id="bSelect" aria-label="Select photos and videos"><svg class="ic"><use href="#i-check"/></svg></button><button class="ib" id="bAll" aria-label="Download everything shown"><svg class="ic"><use href="#i-dl"/></svg></button><button class="tb" id="bEdit">Sign in to edit</button></div></div>
+<div class="cab" id="cab" hidden><button class="ib" id="cx" aria-label="Clear selection"><svg class="ic"><use href="#i-close"/></svg></button><b id="csel">0 selected</b><button class="tb" id="cEvery">Select all</button><button class="ib" id="cFav" aria-label="Add to favorites"><svg class="ic"><use href="#i-favo"/></svg></button><button class="ib" id="cDl" aria-label="Download selected"><svg class="ic"><use href="#i-dl"/></svg></button><button class="tb" id="cDelete" hidden>Delete</button></div>
 <nav class="nav" id="nav"><button class="on" data-v="photos"><i><svg class="ic"><use href="#i-photo"/></svg></i>Photos</button><button data-v="albums"><i><svg class="ic"><use href="#i-album"/></svg></i>Albums</button><button data-v="fav"><i><svg class="ic"><use href="#i-favo"/></svg></i>Favorites</button></nav>
 <main><p class="desc">{{DESCRIPTION}}</p><div class="chips" id="types"><button data-t="all" aria-pressed="true">All</button><button data-t="photo" aria-pressed="false">Photos</button><button data-t="video" aria-pressed="false">Videos</button><span id="count"></span></div><div id="main"></div></main>
 <dialog id="lb"><div class="lt"><button class="ib" id="lx" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><span class="g"></span><button class="ib" id="lfav" aria-label="Favorite"></button><button class="ib" id="linfo" aria-label="Info"><svg class="ic"><use href="#i-info"/></svg></button><button class="ib" id="lshare" aria-label="Copy link"><svg class="ic"><use href="#i-share"/></svg></button><button class="ib" id="ldl" aria-label="Download"><svg class="ic"><use href="#i-dl"/></svg></button><button class="ib" id="lplay" aria-label="Slideshow"></button></div><div id="stage"></div><button class="ib nv" id="prev" aria-label="Previous"><svg class="ic"><use href="#i-chevl"/></svg></button><button class="ib nv" id="next" aria-label="Next"><svg class="ic"><use href="#i-chevr"/></svg></button><aside id="info" hidden></aside></dialog>
 <script id="data" type="application/json">{{ITEMS}}<\/script>
+<script id="galleryConfig" type="application/json">{{GALLERY_CONFIG}}<\/script>
 <script>
 (function(){
-var $=function(i){return document.getElementById(i)},lb=$('lb'),main=$('main'),KEY='fav:'+location.pathname,fav={},view='photos',album=null,type='all',q='',vis=[],sel=[],cur=0,play=false,tm=0,zi=1,x0=0;
+var $=function(i){return document.getElementById(i)},lb=$('lb'),main=$('main'),KEY='fav:'+location.pathname,fav={},view='photos',album=null,type='all',q='',vis=[],sel=[],selecting=false,cur=0,play=false,tm=0,zi=1,x0=0;
+var config=JSON.parse($('galleryConfig').textContent),editor=null,channel='',role=0,requestId=0,pending=null,watch=0;
 var D=JSON.parse($('data').textContent).map(function(x){var s=x.p.split('/');return{p:x.p,v:x.t==='v',d:x.d,s:x.s,n:s[s.length-1],a:s.length>1?s[0]:''}});
 D.sort(function(a,b){return b.d-a.d||a.n.localeCompare(b.n,undefined,{numeric:true})});D.forEach(function(x,i){x.i=i});
 try{fav=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
@@ -250,8 +320,8 @@ function match(x){
  if(view==='fav'&&!fav[x.p])return false;
  if(q){var h=(x.n+' '+x.a+' '+dstr(x.d,1)).toLowerCase();return q.toLowerCase().split(' ').filter(Boolean).every(function(t){return h.indexOf(t)>-1})}
  return true}
-function thumb(x){var t=el('figure','item'+(sel.indexOf(x)>-1?' sel':''),media(x,esc(x.n))+'<span class="chk">'+ic('check')+'</span>'+(x.v?'<span class="badge">'+ic('play')+'</span>':'')+(fav[x.p]?'<span class="heart">'+ic('fav')+'</span>':''));t.dataset.i=x.i;t.tabIndex=0;return t}
-function upd(){var n=sel.length;document.body.classList.toggle('selmode',n>0);$('cab').hidden=!n;$('csel').textContent=n+' selected';$('count').textContent=vis.length+(vis.length===1?' item':' items');$('bAll').hidden=!vis.length}
+function thumb(x){var t=el('figure','item'+(sel.indexOf(x)>-1?' sel':''),media(x,esc(x.n))+'<span class="chk">'+ic('check')+'</span>'+(x.v?'<span class="badge">'+ic('play')+'</span>':'')+(fav[x.p]?'<span class="heart">'+ic('fav')+'</span>':''));t.dataset.i=x.i;t.tabIndex=0;t.setAttribute('role','button');t.setAttribute('aria-label',x.n+'. Press Space to select.');t.setAttribute('aria-pressed',sel.indexOf(x)>-1);return t}
+function upd(){var n=sel.length;document.body.classList.toggle('selmode',selecting||n>0);$('cab').hidden=!selecting&&!n;$('csel').textContent=n+' selected';$('count').textContent=vis.length+(vis.length===1?' item':' items');$('bAll').hidden=!vis.length;$('cDelete').hidden=role<30;$('cDelete').disabled=!n||!!pending;$('cDl').disabled=!n;$('bEdit').textContent=role>=30?'Editing connected':'Sign in to edit'}
 function render(){
  main.replaceChildren();vis=D.filter(match);sel=sel.filter(function(x){return vis.indexOf(x)>-1});
  if(view==='albums'&&album===null){var map={},ord=[];D.forEach(function(x){if(!map[x.a]){map[x.a]=[];ord.push(x.a)}map[x.a].push(x)});
@@ -263,16 +333,44 @@ function render(){
 function setView(v){view=v;album=null;[].forEach.call($('nav').children,function(c){c.classList.toggle('on',c.dataset.v===v)});render()}
 function dl(x){var a=document.createElement('a');a.href=url(x.p);a.download=x.n;document.body.appendChild(a);a.click();a.remove()}
 function dlMany(l){l.forEach(function(x,i){setTimeout(function(){dl(x)},i*400)});if(l.length>1)toast('Downloading '+l.length+' files')}
-function toggle(x,t){var k=sel.indexOf(x);if(k>-1)sel.splice(k,1);else sel.push(x);t.classList.toggle('sel',k<0);upd()}
-main.onclick=function(e){var t=e.target.closest('.item');if(!t)return;var x=D[+t.dataset.i];if(e.target.closest('.chk')||sel.length)toggle(x,t);else open(vis.indexOf(x))};
+function toggle(x,t){var k=sel.indexOf(x);if(k>-1)sel.splice(k,1);else sel.push(x);t.classList.toggle('sel',k<0);t.setAttribute('aria-pressed',k<0);upd()}
+main.onclick=function(e){var t=e.target.closest('.item');if(!t)return;var x=D[+t.dataset.i];if(e.target.closest('.chk')||selecting||sel.length)toggle(x,t);else open(vis.indexOf(x))};
 main.oncontextmenu=function(e){var t=e.target.closest('.item');if(t){e.preventDefault();toggle(D[+t.dataset.i],t)}};
-main.onkeydown=function(e){if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('item'))e.target.click()};
+main.onkeydown=function(e){if(!e.target.classList||!e.target.classList.contains('item'))return;if(e.key==='Enter')e.target.click();if(e.key===' '){e.preventDefault();toggle(D[+e.target.dataset.i],e.target)}};
 $('nav').onclick=function(e){var b=e.target.closest('button');if(b)setView(b.dataset.v)};
 $('types').onclick=function(e){var b=e.target.closest('button');if(!b)return;type=b.dataset.t;[].forEach.call($('types').querySelectorAll('button'),function(c){c.setAttribute('aria-pressed',c===b)});render()};
 $('q').oninput=function(){q=this.value.trim();if(q&&view==='albums'&&album===null)setView('photos');else render()};
 $('zoom').onclick=function(){zi=(zi+1)%3;document.documentElement.style.setProperty('--s',Math.round((innerWidth<600?100:160)*[.75,1,1.5][zi])+'px')};
 $('bAll').onclick=function(){dlMany(vis)};
-$('cx').onclick=function(){sel=[];render()};$('cEvery').onclick=function(){sel=vis.slice();render()};$('cDl').onclick=function(){dlMany(sel)};
+$('bSelect').onclick=function(){selecting=true;upd()};
+$('cx').onclick=function(){sel=[];selecting=false;render()};$('cEvery').onclick=function(){sel=vis.slice();render()};$('cDl').onclick=function(){dlMany(sel)};
+$('bEdit').hidden=!config.projectId;
+function disconnected(){role=0;pending=null;clearInterval(watch);upd()}
+$('bEdit').onclick=function(){
+ if(editor&&!editor.closed){editor.focus();return}
+ var bytes=new Uint8Array(24);crypto.getRandomValues(bytes);channel=Array.from(bytes,function(b){return b.toString(16).padStart(2,'0')}).join('');
+ var target=new URL(config.uploader);target.hash=new URLSearchParams({gallery:config.projectId,site:location.origin+location.pathname,channel:channel}).toString();
+ editor=window.open(target.href,'gallery-editor-'+channel,'popup,width=520,height=720');
+ if(!editor){toast('Allow popups to sign in and edit this gallery.');return}
+ toast('Sign in and connect in the editing window.');clearInterval(watch);watch=setInterval(function(){if(editor.closed){disconnected();toast('Gallery editing disconnected.')}},1000);
+};
+$('cDelete').onclick=function(){
+ if(role<30||!sel.length||pending)return;
+ if(!editor||editor.closed){disconnected();toast('Reconnect to edit the gallery.');return}
+ pending=++requestId;upd();editor.postMessage({type:'gallery-delete',channel:channel,requestId:pending,paths:sel.map(function(x){return x.p})},new URL(config.uploader).origin);editor.focus();
+};
+window.addEventListener('message',function(e){
+ var m=e.data;if(!editor||e.source!==editor||e.origin!==new URL(config.uploader).origin||!m||m.channel!==channel)return;
+ if(m.type==='gallery-ready'){role=Number.isInteger(m.role)?m.role:0;upd();toast(role>=30?'Editing enabled.':'View-only access.');return}
+ if(m.requestId!==undefined&&m.requestId!==pending)return;
+ if(m.type==='gallery-error'){pending=null;upd();toast(m.message);return}
+ if(m.type==='gallery-deleted'&&m.requestId===pending){
+  pending=null;if(m.canceled){upd();toast('Deletion canceled.');return}
+  if(!Array.isArray(m.paths))return;
+  D=D.filter(function(x){return m.paths.indexOf(x.p)<0});D.forEach(function(x,i){x.i=i});m.paths.forEach(function(p){delete fav[p]});save();sel=[];render();toast('Files deleted. The updated site is deploying.');
+ }
+});
+window.addEventListener('pagehide',function(){clearInterval(watch)});
 $('cFav').onclick=function(){var all=sel.every(function(x){return fav[x.p]});sel.forEach(function(x){if(all)delete fav[x.p];else fav[x.p]=1});save();render();toast(all?'Removed from favorites':'Added to favorites')};
 function info(x){$('info').innerHTML='<h3>Details</h3><dl><dt>Name</dt><dd>'+esc(x.n)+'</dd><dt>Date</dt><dd>'+esc(dstr(x.d,1))+'</dd>'+(x.s?'<dt>Size</dt><dd>'+sz(x.s)+'</dd>':'')+(x.a?'<dt>Album</dt><dd>'+esc(x.a)+'</dd>':'')+'</dl>'}
 function open(i){if(!vis.length)return;clearTimeout(tm);cur=(i+vis.length)%vis.length;var x=vis[cur],n=document.createElement(x.v?'video':'img');n.src=url(x.p);
@@ -294,9 +392,10 @@ if(location.hash.indexOf('#p=')===0){var p=decodeURIComponent(location.hash.slic
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const href = p => p.split('/').map(encodeURIComponent).join('/');
 const IMG = /\.(png|jpe?g|gif|webp|svg|avif)$/i, VID = /\.(mp4|webm|mov|m4v|ogv)$/i, MEDIA = p => IMG.test(p) || VID.test(p);
-function buildIndex(title, desc, paths, meta = {}) {
+function buildIndex(title, desc, paths, meta = {}, projectId = null) {
   const data = JSON.stringify(paths.map(p => ({ p, t: VID.test(p) ? 'v' : 'i', d: (meta[p] || {}).d || 0, s: (meta[p] || {}).s || 0 }))).replace(/</g, '\\u003c');
-  return DEFAULT_TPL.replaceAll('{{TITLE}}', () => esc(title)).replaceAll('{{DESCRIPTION}}', () => esc(desc)).replace('{{ITEMS}}', () => data);
+  const config = JSON.stringify({ projectId, uploader: CFG.redirect }).replace(/</g, '\\u003c');
+  return DEFAULT_TPL.replaceAll('{{TITLE}}', () => esc(title)).replaceAll('{{DESCRIPTION}}', () => esc(desc)).replace('{{ITEMS}}', () => data).replace('{{GALLERY_CONFIG}}', () => config);
 }
 
 /* ---------- create album + upload ---------- */
@@ -325,21 +424,19 @@ async function publish() {
   let proj = await gl(`/projects/${enc(user + '/' + path)}`).catch(e => { if (e.status === 404) return null; throw e });
   if (proj) {
     log(`album ${path} already exists; uploading into it.`, 'ok');
-    if (proj.visibility !== 'private') log(`Note: this album is ${proj.visibility}; its visibility was left unchanged.`, 'err');
-    if (proj.pages_access_level === 'disabled') {
-      proj = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ pages_access_level: 'private' }) });
-      log('Pages was off; enabled it for Approved members only.', 'ok');
+    if (proj.visibility !== 'private' || proj.pages_access_level === 'disabled') {
+      proj = await setPagesVisibility(proj, proj.pages_access_level === 'public' ? 'public' : 'private');
+      log('Repository is private; existing gallery visibility preserved (disabled sites use members-only access).', 'ok');
     }
   } else {
     if (!$('#title').value.trim()) throw new Error('Enter a gallery title for the new project.');
     log(`Creating private album ${path}…`);
     try {
-      proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Private album', pages_access_level: 'private' }) });
+      proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Photo and video album', pages_access_level: $('#pagesVisibility').value }) });
     } catch (e) { if (e.status === 400 || e.status === 409) throw new Error(`Could not create ${path}: ${e.message}`); throw e }
     log('Album created.', 'ok');
-    const p2 = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: 'private' }) });
-    if (p2.visibility !== 'private' || p2.pages_access_level !== 'private') throw new Error('Could not make the project and its Pages site private.');
-    log('Album and Gallery site are private (Members only).', 'ok');
+    proj = await setPagesVisibility(proj, $('#pagesVisibility').value);
+    log(`Repository is private. Gallery: ${pagesLabel(proj)}.`, 'ok');
   }
 
   let br = proj.default_branch || 'main';
@@ -347,6 +444,7 @@ async function publish() {
     try { await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`); break }
     catch (e) { if (i === 8) throw new Error('The new album has no branch yet. Try again in a moment.'); await sleep(1500); br = (await gl(`/projects/${proj.id}`)).default_branch || br }
   }
+  if (accessLevel(proj) >= 40) await enableEditorWrites(proj);
   const have = new Set();
   for (let p = 1; ; p++) {
     let b; try { b = await gl(`/projects/${proj.id}/repository/tree?recursive=true&ref=${enc(br)}&per_page=100&page=${p}`) } catch { break }
@@ -365,7 +463,7 @@ async function publish() {
   let media = {}; if (have.has('media.json')) media = await gl(`/projects/${proj.id}/repository/files/media.json/raw?ref=${enc(br)}`).catch(() => ({}));
   files.forEach(f => { media[f.path] = { d: f.file.lastModified, s: f.file.size } });
   entries.set('media.json', { text: JSON.stringify(media) });
-  entries.set('index.html', { text: buildIndex(gTitle, gDesc, paths, media) });
+  entries.set('index.html', { text: buildIndex(gTitle, gDesc, paths, media, proj.id) });
   log(`Gallery page will show ${paths.length} image/video file${paths.length === 1 ? '' : 's'}.`);
   if (!entries.has('.gitlab-ci.yml') && !have.has('.gitlab-ci.yml')) entries.set('.gitlab-ci.yml', { text: CI });
   let list = [...entries].map(([p, v]) => ({ path: p, ...v, size: v.file ? v.file.size : v.text.length }));
@@ -400,7 +498,7 @@ async function publish() {
 
   let site = null; try { site = (await gl(`/projects/${proj.id}/pages`)).url } catch {}
   if (!site && CFG.host === 'https://gitlab.com') { const parts = proj.path_with_namespace.toLowerCase().split('/'); site = `https://${parts[0]}.gitlab.io/${parts.slice(1).join('/')}/` }
-  if (site) { log('Private site (sign in to GitLab as a project member):'); log(site, '', site) }
+  if (site) { log(proj.pages_access_level === 'public' ? 'Public gallery (anyone can view and download):' : 'Members-only gallery (sign in to GitLab as a project member):'); log(site, '', site) }
   log('Open Album', '', proj.web_url); setBar(1);
   $('#list').replaceChildren(); files = [];
 }
@@ -411,6 +509,59 @@ const ROLES = { 20: 'Viewer', 30: 'Editor', 40: 'Manager' };
 const roleOpts = sel => Object.entries(sel === 10 ? { 10: 'Guest', ...ROLES } : ROLES).map(([k, v]) => `<option value="${k}"${+k === sel ? ' selected' : ''}>${v}</option>`).join('');
 const used = r => (r.statistics && r.statistics.storage_size) || 0;
 let projects = [];
+const accessLevel = r => Math.max(r.permissions?.project_access?.access_level || 0, r.permissions?.group_access?.access_level || 0);
+const pagesLabel = r => r.pages_access_level === 'public' ? 'Everyone (public)' : r.pages_access_level === 'disabled' ? 'Disabled' : 'Members only';
+
+async function setPagesVisibility(r, level) {
+  if (!['private', 'public'].includes(level)) throw new Error('Choose members-only or public gallery visibility.');
+  const updated = await gl(`/projects/${r.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: level }) });
+  if (updated.visibility !== 'private' || updated.pages_access_level !== level) throw new Error('GitLab did not apply the requested private repository and gallery visibility settings.');
+  return gl(`/projects/${r.id}?statistics=true`);
+}
+async function enableEditorWrites(r) {
+  const path = `/projects/${r.id}/protected_branches/${encodeURIComponent(r.default_branch || 'main')}`;
+  const branch = await gl(path).catch(e => { if (e.status === 404) return null; throw e });
+  if (branch && !branch.push_access_levels.some(a => a.access_level === 30)) {
+    try {
+      const updated = await gl(path, { method: 'PATCH', body: JSON.stringify({ allowed_to_push: [{ access_level: 30 }] }) });
+      if (!updated.push_access_levels.some(a => a.access_level === 30)) throw new Error('GitLab did not apply editor push permissions.');
+    } catch (e) { throw new Error(`Could not enable editor writes: ${e.message}. Set the album branch's "Allowed to push and merge" to "Developers + Maintainers" in GitLab, then retry.`) }
+  }
+}
+async function mediaPaths(r, ref = r.default_branch) {
+  const paths = [];
+  for (let p = 1; ; p++) {
+    const b = await gl(`/projects/${r.id}/repository/tree?recursive=true&ref=${encodeURIComponent(ref)}&per_page=100&page=${p}`);
+    b.forEach(x => { if (x.type === 'blob' && MEDIA(x.path)) paths.push(x.path) });
+    if (b.length < 100) return paths;
+  }
+}
+async function repositoryFile(r, path, ref, optional = false) {
+  try { return await gl(`/projects/${r.id}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(ref)}`) }
+  catch (e) { if (optional && e.status === 404) return null; throw e }
+}
+function fileJson(file) {
+  return file ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content), c => c.charCodeAt(0)))) : {};
+}
+async function rebuildGallery(r, del = []) {
+  r = await gl(`/projects/${r.id}`);
+  if (accessLevel(r) < 30) throw new Error('Only editors, managers, and owners can update the gallery.');
+  if (r.visibility !== 'private') throw new Error('The repository must be made private by an owner or manager before editing.');
+  const head = (await gl(`/projects/${r.id}/repository/branches/${encodeURIComponent(r.default_branch)}`)).commit.id;
+  const [paths, gallery, media, index] = await Promise.all([
+    mediaPaths(r, head), repositoryFile(r, 'gallery.json', head, true),
+    repositoryFile(r, 'media.json', head, true), repositoryFile(r, 'index.html', head)
+  ]);
+  if (del.some(p => !paths.includes(p))) throw new Error('Some selected files no longer exist. Reload the gallery and select them again.');
+  const meta = fileJson(gallery), m2 = fileJson(media), left = paths.filter(p => !del.includes(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const deletedFiles = await Promise.all(del.map(p => repositoryFile(r, p, head)));
+  del.forEach(p => { delete m2[p] });
+  const actions = del.map((p, i) => ({ action: 'delete', file_path: p, last_commit_id: deletedFiles[i].last_commit_id }));
+  if (del.length) actions.push({ action: media ? 'update' : 'create', file_path: 'media.json', content: textB64(JSON.stringify(m2)), encoding: 'base64', ...(media ? { last_commit_id: media.last_commit_id } : {}) });
+  actions.push({ action: 'update', file_path: 'index.html', content: textB64(buildIndex(meta.title || r.name, meta.description || '', left, m2, r.id)), encoding: 'base64', last_commit_id: index.last_commit_id });
+  await gl(`/projects/${r.id}/repository/commits`, { method: 'POST', body: JSON.stringify({ branch: r.default_branch, commit_message: del.length ? `Remove ${del.length} file(s)` : 'Enable gallery editing', actions }) });
+}
+const deleteMedia = (r, del) => rebuildGallery(r, [...new Set(del)]);
 
 function tab(t) {
   $('#upView').hidden = t !== 'up'; $('#mgView').hidden = t !== 'mg';
@@ -430,7 +581,7 @@ async function loadProjects() {
   $('#mgDetail').hidden = true; $('#mgList').hidden = false; $('#mgList').textContent = 'Loading…';
   try {
     const all = [];
-    for (let p = 1; ; p++) { const b = await gl(`/projects?owned=true&topic=album&statistics=true&per_page=100&page=${p}&order_by=last_activity_at`); all.push(...b); if (b.length < 100) break }
+    for (let p = 1; ; p++) { const b = await gl(`/projects?membership=true&topic=album&statistics=true&per_page=100&page=${p}&order_by=last_activity_at`); all.push(...b); if (b.length < 100) break }
     projects = all.filter(r => (r.topics || r.tag_list || []).includes('album'));
   } catch (e) { if (e.message !== 'Signed out') $('#mgList').textContent = 'Could not load projects: ' + e.message; return }
   const total = projects.reduce((s, r) => s + used(r), 0);
@@ -453,31 +604,63 @@ $('#mgList').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr[da
 async function loadMembers(r) {
   try {
     const m = await gl(`/projects/${r.id}/members?per_page=100`);
-    $('#mem').innerHTML = '<div class="cols"><table><tbody>' + m.map(u => `<tr><td><span class="av">${esc((u.name || u.username)[0].toUpperCase())}</span>${esc(u.name)} <span class="hint">@${esc(u.username)}</span></td><td>${u.access_level >= 50 ? 'Owner' : `<select data-u="${u.id}" aria-label="Role for ${esc(u.username)}">${roleOpts(u.access_level)}</select>`}</td><td>${u.access_level >= 50 ? '' : `<button class="ghost sm" data-rm="${u.id}">Remove</button>`}</td></tr>`).join('') + '</tbody></table></div>';
+    const manage = accessLevel(r) >= 40;
+    $('#mem').innerHTML = '<div class="cols"><table><tbody>' + m.map(u => `<tr><td><span class="av">${esc((u.name || u.username)[0].toUpperCase())}</span>${esc(u.name)} <span class="hint">@${esc(u.username)}</span></td><td>${u.access_level >= 50 ? 'Owner' : manage ? `<select data-u="${u.id}" aria-label="Role for ${esc(u.username)}">${roleOpts(u.access_level)}</select>` : esc(ROLES[u.access_level] || 'Guest')}</td><td>${u.access_level >= 50 || !manage ? '' : `<button class="ghost sm" data-rm="${u.id}">Remove</button>`}</td></tr>`).join('') + '</tbody></table></div>';
   } catch (e) { $('#mem').textContent = 'Could not load members: ' + e.message }
 }
 async function openProject(i) {
-  const r = projects[i], s = r.statistics || {}, d = $('#mgDetail');
+  const d = $('#mgDetail');
   $('#mgList').hidden = true; d.hidden = false;
+  d.textContent = 'Loading album…';
+  let r;
+  try { r = await gl(`/projects/${projects[i].id}?statistics=true`); projects[i] = r }
+  catch (e) { d.textContent = 'Could not load album: ' + e.message; return }
+  const level = accessLevel(r);
   d.innerHTML = `<div class="row bar" style="margin-top:12px"><button class="ghost sm" id="dBack" type="button">← All Albums</button><span class="row"><button class="ghost sm" id="dLink" type="button">Open Gallery</button><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Open Folder</a></span></div>
   <h2 style="margin-top:14px">${esc(r.name)}</h2>
   <p class="hint">Storage ${fmt(used(r))} of ${gb(LIMIT)}</p>
+  <h2>Gallery visibility</h2>
+  <p class="hint">The repository always stays private. Public galleries allow everyone to view and download media. Only editors, managers, and owners can delete files.</p>
+  <div class="visibility-field"><label for="dVisibility">Who can view the gallery?</label><select id="dVisibility"${level < 40 ? ' disabled' : ''}><option value="private"${r.pages_access_level !== 'public' ? ' selected' : ''}>Members only</option><option value="public"${r.pages_access_level === 'public' ? ' selected' : ''}>Everyone (public)</option></select></div>
+  <p class="hint" id="vMsg" role="status" aria-live="polite">${esc(pagesLabel(r))}. ${r.visibility === 'private' ? 'Repository: private.' : 'Repository is not private; an owner or manager must save gallery visibility to make it private.'}${level < 40 ? ' Only owners and managers can change visibility.' : ''}</p>
   <h2>People with access</h2>
   <p class="hint">Everyone listed can open the album. 
   Viewers can just see the album, editors can change it, 
   and managers can manage access.</p>
   <div id="mem">Loading…</div>
-  <div class="row" style="margin-top:10px"><input id="mUser" type="text" placeholder="Add people: GitLab username or email" aria-label="Username or email" style="flex:1;width:auto"><select id="mRole" aria-label="Role">${roleOpts(20)}</select><button class="sm" id="mAdd" type="button">Share</button></div>
+  <div class="row" style="margin-top:10px"${level < 40 ? ' hidden' : ''}><input id="mUser" type="text" placeholder="Add people: GitLab username or email" aria-label="Username or email" style="flex:1;width:auto"><select id="mRole" aria-label="Role">${roleOpts(20)}</select><button class="sm" id="mAdd" type="button">Share</button></div>
   <p class="hint err" id="mMsg"></p>
   <h2 style="margin-top:18px">Album management</h2>
-  <div class="row"><button class="ghost sm" id="cFiles" type="button">Review files…</button><button class="danger sm" id="cDel" type="button">Delete album</button></div>
-  <div id="cOut"></div>`;
+  <div class="row"><button class="ghost sm" id="cFiles" type="button"${level < 30 ? ' hidden' : ''}>Review files…</button><button class="ghost sm" id="dUpgrade" type="button"${level < 40 ? ' hidden' : ''}>Update gallery editing</button><button class="danger sm" id="cDel" type="button"${level < 50 ? ' hidden' : ''}>Delete album</button></div>
+  <p class="hint">For existing albums, an owner or manager can update the gallery to enable the sign-in and delete controls and allow editors to write to its branch. Deleted files remain in Git history.</p>
+  <div id="cOut" aria-live="polite"></div>`;
   $('#dBack').onclick = loadProjects; loadMembers(r);
   $('#dLink').onclick = async () => {
     const u = r._site || await siteUrl(r); if (!u) return modal({ title: 'Gallery unavailable', message: 'This album has no site yet.', cancelText: null });
     try { await navigator.clipboard.writeText(u); $('#dLink').textContent = 'Link copied' } catch { await modal({ title: 'Copy gallery link', message: 'Copy this link:', value: u, readonly: true, confirmText: 'Done', cancelText: null }) }
   };
   const say = (t, c) => { const p = document.createElement('p'); p.className = 'hint ' + (c || ''); p.textContent = t; $('#cOut').replaceChildren(p) };
+  $('#dVisibility').onchange = async () => {
+    const control = $('#dVisibility'), previous = r.pages_access_level === 'public' ? 'public' : 'private', next = control.value;
+    control.disabled = true; $('#vMsg').textContent = '';
+    try {
+      if (level < 40) throw new Error('Only owners and managers can change gallery visibility.');
+      if (next === 'public' && !await modal({ title: 'Make gallery public', message: 'Anyone will be able to view and download every photo and video in this gallery. The repository will stay private.', confirmText: 'Make public' })) { control.value = previous; return }
+      r = await setPagesVisibility(r, next); projects[i] = r;
+      $('#vMsg').textContent = `${pagesLabel(r)}. Repository: private.`;
+    } catch (e) { control.value = previous; $('#vMsg').textContent = 'Visibility update failed: ' + e.message }
+    finally { control.disabled = level < 40 }
+  };
+  $('#dUpgrade').onclick = async () => {
+    if (level < 40) return;
+    const button = $('#dUpgrade'); button.disabled = true; say('Updating gallery editing…');
+    try {
+      r = await setPagesVisibility(r, r.pages_access_level === 'public' ? 'public' : 'private');
+      await enableEditorWrites(r); await rebuildGallery(r);
+      say('Gallery editing updated. GitLab Pages is deploying the new controls.', 'ok');
+    } catch (e) { say('Gallery update failed: ' + e.message, 'err') }
+    finally { button.disabled = false }
+  };
 
   $('#mAdd').onclick = async () => {
     const v = $('#mUser').value.trim(), lvl = +$('#mRole').value; $('#mMsg').textContent = ''; if (!v) return;
@@ -501,28 +684,24 @@ async function openProject(i) {
   };
 
   $('#cFiles').onclick = async () => {
-    say('Loading files…'); const paths = [], br = encodeURIComponent(r.default_branch);
-    try { for (let p = 1; ; p++) { const b = await gl(`/projects/${r.id}/repository/tree?recursive=true&ref=${br}&per_page=100&page=${p}`); b.forEach(x => x.type === 'blob' && MEDIA(x.path) && paths.push(x.path)); if (b.length < 100) break } }
+    if (level < 30) return;
+    say('Loading files…'); let paths;
+    try { paths = await mediaPaths(r) }
     catch (e) { return say('Could not list files: ' + e.message, 'err') }
     if (!paths.length) return say('No images or videos in this project.');
     $('#cOut').innerHTML = `<p class="hint">${paths.length} file${paths.length === 1 ? '' : 's'}. Tick the ones to delete.</p><div style="max-height:220px;overflow:auto;margin:8px 0">` + paths.map((p, k) => `<label style="display:block"><input type="checkbox" data-p="${k}"> ${esc(p)}</label>`).join('') + '</div><button class="danger sm" id="cRun" type="button">Delete selected</button><div id="cMsg"></div>';
     $('#cRun').onclick = async () => {
       const del = [...$('#cOut').querySelectorAll('input:checked')].map(x => paths[+x.dataset.p]);
       if (!del.length || !await modal({ title: 'Delete files', message: `Delete ${del.length} file(s) from ${r.name}?`, confirmText: 'Delete' })) return;
+      $('#cRun').disabled = true;
       try {
-        const left = paths.filter(p => !del.includes(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-        let meta = {}, media = null; try { meta = await gl(`/projects/${r.id}/repository/files/gallery.json/raw?ref=${br}`) } catch {}
-        try { media = await gl(`/projects/${r.id}/repository/files/media.json/raw?ref=${br}`) } catch {}
-        const m2 = media || {}; del.forEach(p => { delete m2[p] });
-        const actions = del.map(p => ({ action: 'delete', file_path: p }));
-        actions.push({ action: media ? 'update' : 'create', file_path: 'media.json', content: textB64(JSON.stringify(m2)), encoding: 'base64' });
-        actions.push({ action: 'update', file_path: 'index.html', content: textB64(buildIndex(meta.title || r.name, meta.description || '', left, m2)), encoding: 'base64' });
-        await gl(`/projects/${r.id}/repository/commits`, { method: 'POST', body: JSON.stringify({ branch: r.default_branch, commit_message: `Remove ${del.length} file(s)`, actions }) });
+        await deleteMedia(r, del);
         say(`Deleted ${del.length} file(s) and rebuilt the gallery page.`, 'ok');
-      } catch (e) { $('#cMsg').textContent = 'Delete failed: ' + e.message }
+      } catch (e) { $('#cMsg').textContent = 'Delete failed: ' + e.message; $('#cRun').disabled = false }
     };
   };
   $('#cDel').onclick = async () => {
+    if (level < 50) return;
     const typedPath = await modal({ title: 'Delete album', message: `This permanently deletes the album and its site. Type "${r.path}" to confirm.`, value: '', confirmText: 'Delete album', requiredValue: r.path });
     if (typedPath !== r.path) return;
     try { await gl(`/projects/${r.id}`, { method: 'DELETE' }); loadProjects() } catch (e) { say(e.message, 'err') }
@@ -537,4 +716,5 @@ $('#nFiles').onclick = () => { tab('up'); $('#fileIn').click() };
 $('#nDir').onclick = () => { tab('up'); $('#dirIn').click() };
 $('#nAlbum').onclick = () => { tab('up'); $('#name').focus() };
 
+restoreGalleryBridge();
 boot();
