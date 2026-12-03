@@ -1,5 +1,5 @@
 /* The Application ID is public. Never put the application secret in this file: the page is public on GitHub Pages. */
-const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/index.html', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
+const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
 const $ = s => document.querySelector(s);
 const redirect = CFG.redirect; // must match the redirect URI registered in the GitLab application exactly
 const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
@@ -53,13 +53,13 @@ async function boot() {
   if (!tok) return;
   try {
     const u = await gl('/user'); user = u.username;
-    $('#who').textContent = 'Signed in as ' + user;
+    $('#who').textContent = 'Signed in to ' + CFG.host.replace(/^https?:\/\//, '') + ' as ' + user;
     $('#login').hidden = true; $('#app').hidden = false;
   } catch (e) { if (e.message !== 'Signed out') signOut('Could not load your account: ' + e.message) }
 }
 
 /* ---------- form ---------- */
-$('#name').oninput = () => { $('#slugMsg').textContent = 'Project path: ' + (slug($('#name').value) || '—'); update() };
+$('#name').oninput = () => { $('#slugMsg').textContent = 'Album path: ' + (slug($('#name').value) || '—'); update() };
 function update() { $('#go').disabled = busy || !slug($('#name').value) || files.length === 0 }
 function log(text, cls, href) {
   const d = document.createElement('div'); if (cls) d.className = cls;
@@ -267,7 +267,7 @@ function buildIndex(title, desc, paths, meta = {}) {
   return DEFAULT_TPL.replaceAll('{{TITLE}}', () => esc(title)).replaceAll('{{DESCRIPTION}}', () => esc(desc)).replace('{{ITEMS}}', () => data);
 }
 
-/* ---------- create project + upload ---------- */
+/* ---------- create album + upload ---------- */
 const CI = `pages:
   image: alpine:latest
   stage: deploy
@@ -292,28 +292,28 @@ async function publish() {
   const enc = encodeURIComponent, title = $('#name').value.trim(), path = slug(title);
   let proj = await gl(`/projects/${enc(user + '/' + path)}`).catch(e => { if (e.status === 404) return null; throw e });
   if (proj) {
-    log(`Project ${path} already exists; uploading into it.`, 'ok');
-    if (proj.visibility !== 'private') log(`Note: this project is ${proj.visibility}; its visibility was left unchanged.`, 'err');
+    log(`album ${path} already exists; uploading into it.`, 'ok');
+    if (proj.visibility !== 'private') log(`Note: this album is ${proj.visibility}; its visibility was left unchanged.`, 'err');
     if (proj.pages_access_level === 'disabled') {
       proj = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ pages_access_level: 'private' }) });
-      log('Pages was off; enabled it for project members only.', 'ok');
+      log('Pages was off; enabled it for Approved members only.', 'ok');
     }
   } else {
     if (!$('#title').value.trim()) throw new Error('Enter a gallery title for the new project.');
-    log(`Creating private project ${path}…`);
+    log(`Creating private album ${path}…`);
     try {
       proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Private album', pages_access_level: 'private' }) });
     } catch (e) { if (e.status === 400 || e.status === 409) throw new Error(`Could not create ${path}: ${e.message}`); throw e }
-    log('Project created.', 'ok');
+    log('Album created.', 'ok');
     const p2 = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: 'private' }) });
     if (p2.visibility !== 'private' || p2.pages_access_level !== 'private') throw new Error('Could not make the project and its Pages site private.');
-    log('Project and Pages site are private (project members only).', 'ok');
+    log('Album and Gallery site are private (Members only).', 'ok');
   }
 
   let br = proj.default_branch || 'main';
   for (let i = 0; ; i++) {
     try { await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`); break }
-    catch (e) { if (i === 8) throw new Error('The new project has no branch yet. Try again in a moment.'); await sleep(1500); br = (await gl(`/projects/${proj.id}`)).default_branch || br }
+    catch (e) { if (i === 8) throw new Error('The new album has no branch yet. Try again in a moment.'); await sleep(1500); br = (await gl(`/projects/${proj.id}`)).default_branch || br }
   }
   const have = new Set();
   for (let p = 1; ; p++) {
@@ -369,7 +369,7 @@ async function publish() {
   let site = null; try { site = (await gl(`/projects/${proj.id}/pages`)).url } catch {}
   if (!site && CFG.host === 'https://gitlab.com') { const parts = proj.path_with_namespace.toLowerCase().split('/'); site = `https://${parts[0]}.gitlab.io/${parts.slice(1).join('/')}/` }
   if (site) { log('Private site (sign in to GitLab as a project member):'); log(site, '', site) }
-  log('Open project', '', proj.web_url); setBar(1);
+  log('Open Album', '', proj.web_url); setBar(1);
   $('#list').replaceChildren(); files = [];
 }
 
@@ -403,8 +403,6 @@ async function loadProjects() {
   } catch (e) { if (e.message !== 'Signed out') $('#mgList').textContent = 'Could not load projects: ' + e.message; return }
   const total = projects.reduce((s, r) => s + used(r), 0);
   $('#mgSum').textContent = `${projects.length} project${projects.length === 1 ? '' : 's'} · ${fmt(total)} used · limit ${gb(LIMIT)} each`;
-  const top = Math.max(0, ...projects.map(used)); $('#navStore').textContent = `${fmt(total)} used · ${gb(LIMIT)} limit per album`;
-  $('#navMeter').style.width = Math.min(100, top / LIMIT * 100) + '%'; $('#navMeter').parentElement.classList.toggle('hot', top > LIMIT * .9);
   if (!projects.length) { $('#mgList').textContent = 'No album projects yet. Upload something first.'; return }
   $('#mgList').innerHTML = '<div class="cols"><table><thead><tr><th>Name</th><th>Storage</th><th class="m">Last modified</th><th>Open</th></tr></thead><tbody>' + projects.map((r, i) => {
     const u = used(r), pc = Math.min(100, u / LIMIT * 100);
@@ -492,12 +490,12 @@ async function openProject(i) {
     };
   };
   $('#cArt').onclick = async () => {
-    if (!confirm('Delete job artifacts for this project? The latest successful ones are kept.')) return;
+    if (!confirm('Delete all versions for this album? The latest successful ones are kept.')) return;
     try { await gl(`/projects/${r.id}/artifacts`, { method: 'DELETE' }); say('Artifact cleanup started.', 'ok') } catch (e) { say(e.message, 'err') }
   };
   $('#cGc').onclick = async () => { try { await gl(`/projects/${r.id}/housekeeping`, { method: 'POST' }); say('Housekeeping started.', 'ok') } catch (e) { say(e.message, 'err') } };
   $('#cDel').onclick = async () => {
-    if (prompt(`This permanently deletes the project and its site. Type "${r.path}" to confirm.`) !== r.path) return;
+    if (prompt(`This permanently deletes the album and its site. Type "${r.path}" to confirm.`) !== r.path) return;
     try { await gl(`/projects/${r.id}`, { method: 'DELETE' }); loadProjects() } catch (e) { say(e.message, 'err') }
   };
 }
