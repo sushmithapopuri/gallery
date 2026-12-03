@@ -1,5 +1,5 @@
 /* The Application ID is public. Never put the application secret in this file: the page is public on GitHub Pages. */
-const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
+const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/index.html', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
 const $ = s => document.querySelector(s);
 const redirect = CFG.redirect; // must match the redirect URI registered in the GitLab application exactly
 const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
