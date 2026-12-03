@@ -57,6 +57,10 @@
         <label class="tf"><input id="title" type="text" placeholder=" " autocomplete="off"><span>Gallery title</span></label>
         <p class="sup">Required for a new album. Leave it empty to keep the current title.</p>
         <label class="tf"><textarea id="desc" rows="3" placeholder=" "></textarea><span>Description (optional)</span></label>
+        <label class="visibility-field" for="pagesVisibility">Gallery visibility
+          <select id="pagesVisibility"><option value="private">Members only</option><option value="public">Everyone (public)</option></select>
+        </label>
+        <p class="sup">For new albums only. The repository always stays private. Public galleries let anyone view and download the media.</p>
       </div>
       <div class="card">
         <div id="drop" class="drop">
@@ -80,6 +84,16 @@
     </section>
   </main>
 </div>
+
+<section id="bridgeView" class="login" hidden>
+  <div class="login-card">
+    <h1>Gallery editing</h1>
+    <p id="bridgeStatus" role="status" aria-live="polite">Connecting to the gallery…</p>
+    <p>Keep this window open while editing. GitLab credentials stay here and are never sent to the gallery.</p>
+    <button class="btn text" id="bridgeSignout" type="button">Sign out / switch account</button>
+    <button class="btn" id="bridgeClose" type="button">Disconnect and close</button>
+  </div>
+</section>
 
 <dialog id="appDialog" class="app-dialog" aria-labelledby="dialogTitle" aria-describedby="dialogMessage">
   <form id="appDialogForm" method="dialog">
