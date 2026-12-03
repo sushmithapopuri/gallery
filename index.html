@@ -3,507 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GitLab uploader</title>
-<style>
-:root{--bg:#e8ecef;--panel:#fff;--ink:#16212b;--muted:#566674;--line:#c5ced6;--accent:#0b5d63;--accent-ink:#fff;--bad:#b3261e;--ok:#1b6e3a}
-@media (prefers-color-scheme:dark){:root{--bg:#10171d;--panel:#18222a;--ink:#e6edf2;--muted:#93a4b1;--line:#2c3a45;--accent:#4fb3ba;--accent-ink:#06282b;--bad:#ff8a80;--ok:#7fd69a}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:640px;margin:0 auto;padding:40px 20px 80px}
-h1{font:400 clamp(2rem,6vw,2.8rem)/1.1 Georgia,"Times New Roman",serif;margin:0 0 8px}
-h2{font-size:1rem;margin:0 0 8px}
-.sub,.hint{color:var(--muted);font-size:.9rem;margin:0}
-section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px;margin-top:16px}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-.bar{justify-content:space-between;align-items:center}
-input[type=text],textarea{resize:vertical;width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
-button{font:inherit;padding:9px 16px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-button.ghost{background:transparent;color:var(--accent)}
-button:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.field{margin-top:16px}
-.field small{display:block;color:var(--muted);margin-top:4px}
-#drop{border:2px dashed var(--line);border-radius:6px;padding:30px 16px;text-align:center;transition:background .15s,border-color .15s}
-#drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
-#drop p{margin:0 0 10px}
-#drop .row{justify-content:center}
-#list{margin:12px 0 0;max-height:160px;overflow:auto;font-size:.85rem;color:var(--muted);padding-left:18px}
-#prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:14px}
-#prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
-#log{margin-top:12px;font-size:.9rem}
-#log div{padding:2px 0}
-.err{color:var(--bad)}.ok{color:var(--ok)}
-a{color:var(--accent)}
-code{font-size:.85em}
-main.wide{max-width:920px}
-.tabs{display:flex;gap:4px;margin-top:14px;border-bottom:1px solid var(--line)}
-.tab{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 14px}
-.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
-.cols{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:12px}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
-tr.row-click{cursor:pointer}tr.row-click:hover,tr.row-click:focus-visible{background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.meter{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px;min-width:90px}.meter i{display:block;height:100%;background:var(--accent)}.meter.hot i{background:var(--bad)}
-.pill{font-size:.75rem;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
-button.sm{padding:4px 10px;font-size:.85rem}
-button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
-select{font:inherit;padding:6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+<title>Album uploader</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<main>
-<h1>GitLab uploader</h1>
-<p class="sub">Sign in with your GitLab account, then turn files or folders into a private GitLab project with a private Pages site.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></symbol>
+<symbol id="i-album" viewBox="0 0 24 24"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4zm0 15l3-3.86 2.14 2.58 3-3.86L18 19H6z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+</defs></svg>
 
-<section id="login">
-  <button id="signin" type="button">Sign in with GitLab</button>
-  <p class="hint err" id="loginMsg" style="margin-top:10px"></p>
-</section>
-
-<section id="app" hidden>
-  <div class="row bar"><span id="who" class="ok"></span><button class="ghost" id="signout" type="button">Sign out</button></div>
-  <div class="tabs" role="tablist"><button class="tab on" id="tabUp" role="tab" type="button">Upload</button><button class="tab" id="tabMg" role="tab" type="button">Manage</button></div>
-  <div id="upView">
-
-  <div class="field">
-    <h2>Project name</h2>
-    <input id="name" type="text" placeholder="Required" aria-label="Project name">
-    <small id="slugMsg">Project path: —</small>
+<div id="login" class="login">
+  <div class="login-card">
+    <h1>Album uploader</h1>
+    <p>Sign in with your GitLab account to upload photos and videos, and to choose who can see them.</p>
+    <button class="btn" id="signin" type="button">Sign in with GitLab</button>
+    <p class="err" id="loginMsg"></p>
   </div>
+</div>
 
-  <div class="field">
-    <h2>Gallery title</h2>
-    <input id="title" type="text" placeholder="Shown at the top of the gallery page" aria-label="Gallery title">
-    <small>Required for a new project. For an existing one, leave blank to keep the current title.</small>
-  </div>
-  <div class="field">
-    <h2>Description</h2>
-    <textarea id="desc" rows="3" placeholder="A short description (optional)" aria-label="Gallery description"></textarea>
-  </div>
-
-  <div class="field">
-    <h2>Files</h2>
-    <div id="drop">
-      <p>Drop images and videos, or one folder of them<br><small style="color:var(--muted)">No zip files, no nested folders</small></p>
-      <div class="row">
-        <button class="ghost" id="pickFiles" type="button">Choose files</button>
-        <button class="ghost" id="pickDir" type="button">Choose folder</button>
+<div id="app" hidden>
+  <header class="top">
+    <button class="ib" id="menuBtn" type="button" aria-label="Main menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <span class="brand">Albums</span><span class="grow"></span>
+    <span class="who" id="who"></span><button class="btn text" id="signout" type="button">Sign out</button>
+  </header>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side">
+    <div class="newwrap">
+      <button class="fab" id="newBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="ic"><use href="#i-add"/></svg>New</button>
+      <div class="menu" id="newMenu" role="menu" hidden>
+        <button role="menuitem" id="nFiles" type="button"><svg class="ic"><use href="#i-upload"/></svg>Upload files</button>
+        <button role="menuitem" id="nDir" type="button"><svg class="ic"><use href="#i-folder"/></svg>Upload folder</button>
+        <button role="menuitem" id="nAlbum" type="button"><svg class="ic"><use href="#i-album"/></svg>New album</button>
       </div>
     </div>
-    <p class="hint err" id="fileMsg" role="alert" style="margin-top:10px"></p>
-    <ul id="list"></ul>
-  </div>
+    <nav>
+      <button class="navi on" id="tabUp" type="button"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+      <button class="navi" id="tabMg" type="button"><svg class="ic"><use href="#i-folder"/></svg>My albums</button>
+    </nav>
+    <div class="store"><div class="meter"><i id="navMeter"></i></div><span id="navStore">Open My albums to see storage</span></div>
+  </aside>
 
-  <div class="field"><button id="go" disabled>Upload (creates a private project if needed)</button></div>
-  <div id="prog" hidden><i></i></div>
-  <div id="log" aria-live="polite"></div>
-  </div>
-  <div id="mgView" hidden>
-    <div class="row bar" style="margin-top:14px"><span id="mgSum" class="hint"></span><button class="ghost sm" id="mgRefresh" type="button">Refresh</button></div>
-    <div id="mgList"></div>
-    <div id="mgDetail" hidden></div>
-  </div>
-</section>
+  <main class="content">
+    <section id="upView">
+      <h1 class="h">Upload</h1>
+      <div class="card">
+        <label class="tf"><input id="name" type="text" placeholder=" " autocomplete="off"><span>Album name</span></label>
+        <p class="sup" id="slugMsg">Project path: —</p>
+        <label class="tf"><input id="title" type="text" placeholder=" " autocomplete="off"><span>Gallery title</span></label>
+        <p class="sup">Required for a new album. Leave it empty to keep the current title.</p>
+        <label class="tf"><textarea id="desc" rows="3" placeholder=" "></textarea><span>Description (optional)</span></label>
+      </div>
+      <div class="card">
+        <div id="drop" class="drop">
+          <svg class="ic"><use href="#i-upload"/></svg>
+          <p>Drag photos and videos here</p>
+          <p class="hint">One folder of them works too. No zip files, no nested folders.</p>
+          <div class="row"><button class="btn tonal" id="pickFiles" type="button">Upload files</button><button class="btn tonal" id="pickDir" type="button">Upload folder</button></div>
+        </div>
+        <p class="hint err" id="fileMsg" role="alert" style="margin-top:12px"></p>
+        <ul id="list" class="flist"></ul>
+      </div>
+      <button class="btn" id="go" disabled>Upload</button>
+      <div id="prog" class="lin" hidden><i></i></div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+
+    <section id="mgView" hidden>
+      <div class="head"><h1 class="h">My albums</h1><span class="grow"></span><span id="mgSum" class="hint"></span><button class="ib" id="mgRefresh" type="button" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
+      <div id="mgList"></div>
+      <div id="mgDetail" hidden></div>
+    </section>
+  </main>
+</div>
 
 <input id="fileIn" type="file" accept="image/*,video/*" multiple hidden>
 <input id="dirIn" type="file" webkitdirectory hidden>
-</main>
 
-<script>
-/* The Application ID is public. Never put the application secret in this file: the page is public on GitHub Pages. */
-const CFG = { host: 'https://gitlab.com', redirect: 'https://sushmithapopuri.github.io/gallery/album-uploader.html', clientId: 'c22f98982f2c75d573033a240335f9b39f37d6aa1418981a48d2de0110adfb73', scope: 'api' };
-const $ = s => document.querySelector(s);
-const redirect = CFG.redirect; // must match the redirect URI registered in the GitLab application exactly
-const ls = { get: k => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch {} }, del: k => { try { localStorage.removeItem(k) } catch {} } };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const slug = s => s.trim().replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '').replace(/^[._-]+/, '');
-let tok = null; try { tok = JSON.parse(ls.get('gl_tok')) } catch {}
-let user = '', files = [], busy = false;
-
-/* ---------- OAuth (authorization code + PKCE, no secret) ---------- */
-const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b % 62]).join('') };
-const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-$('#signin').onclick = async () => {
-  const v = rnd(64), s = rnd(24); ls.set('gl_v', v); ls.set('gl_s', s);
-  const c = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
-  location.href = CFG.host + '/oauth/authorize?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: redirect, response_type: 'code', state: s, scope: CFG.scope, code_challenge: c, code_challenge_method: 'S256' });
-};
-async function tokenReq(params) {
-  const r = await fetch(CFG.host + '/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CFG.clientId, redirect_uri: redirect, ...params }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error_description || j.error || 'HTTP ' + r.status);
-  tok = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 7200) * 1000 }; ls.set('gl_tok', JSON.stringify(tok));
-}
-function signOut(msg) {
-  ls.del('gl_tok'); tok = null; $('#app').hidden = true; $('#login').hidden = false; $('#loginMsg').textContent = msg || '';
-}
-$('#signout').onclick = () => signOut('Signed out.');
-
-async function gl(p, o = {}, again = true) {
-  const h = { Authorization: 'Bearer ' + (tok && tok.access) }; if (o.body) h['Content-Type'] = 'application/json';
-  const r = await fetch(CFG.host + '/api/v4' + p, { ...o, headers: h });
-  if (r.status === 204) return null;
-  const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && again) { // access tokens expire: refresh once, otherwise sign in again
-    try { await tokenReq({ grant_type: 'refresh_token', refresh_token: tok && tok.refresh }) } catch { signOut('Your session expired. Please sign in again.'); throw new Error('Signed out') }
-    return gl(p, o, false);
-  }
-  if (!r.ok) { const m = j.message || j.error_description || j.error; const e = new Error(m ? (typeof m === 'string' ? m : JSON.stringify(m)) : 'HTTP ' + r.status); e.status = r.status; throw e }
-  return j;
-}
-async function boot() {
-  const q = new URLSearchParams(location.search);
-  if (q.get('code') || q.get('error')) {
-    history.replaceState(null, '', redirect);
-    if (q.get('error')) { $('#loginMsg').textContent = q.get('error_description') || q.get('error'); return }
-    try {
-      if (q.get('state') !== ls.get('gl_s')) throw new Error('Sign-in could not be verified. Please try again.');
-      await tokenReq({ grant_type: 'authorization_code', code: q.get('code'), code_verifier: ls.get('gl_v') });
-    } catch (e) { $('#loginMsg').textContent = 'Sign-in failed: ' + e.message; return }
-    ls.del('gl_v'); ls.del('gl_s');
-  }
-  if (!tok) return;
-  try {
-    const u = await gl('/user'); user = u.username;
-    $('#who').textContent = 'Signed in to ' + CFG.host.replace(/^https?:\/\//, '') + ' as ' + user;
-    $('#login').hidden = true; $('#app').hidden = false;
-  } catch (e) { if (e.message !== 'Signed out') signOut('Could not load your account: ' + e.message) }
-}
-
-/* ---------- form ---------- */
-$('#name').oninput = () => { $('#slugMsg').textContent = 'Project path: ' + (slug($('#name').value) || '—'); update() };
-function update() { $('#go').disabled = busy || !slug($('#name').value) || files.length === 0 }
-function log(text, cls, href) {
-  const d = document.createElement('div'); if (cls) d.className = cls;
-  if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; d.append(a) } else d.textContent = text;
-  $('#log').append(d);
-}
-const setBar = p => { $('#prog i').style.width = Math.round(p * 100) + '%' };
-
-$('#pickFiles').onclick = () => $('#fileIn').click();
-$('#pickDir').onclick = () => $('#dirIn').click();
-for (const id of ['#fileIn', '#dirIn']) $(id).onchange = e => { setFiles([...e.target.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f }))); e.target.value = '' };
-const drop = $('#drop');
-drop.ondragover = e => { e.preventDefault(); drop.classList.add('over') };
-drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = async e => {
-  e.preventDefault(); drop.classList.remove('over');
-  const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
-  setFiles((await Promise.all(entries.map(en => walk(en)))).flat());
-};
-async function walk(en, path = '') {
-  if (en.isFile) return new Promise(res => en.file(f => res([{ path: path + en.name, file: f }]), () => res([])));
-  const rd = en.createReader(), all = []; let b;
-  do { b = await new Promise(r => rd.readEntries(r, () => r([]))); all.push(...b) } while (b.length);
-  return (await Promise.all(all.map(x => walk(x, path + en.name + '/')))).flat();
-}
-const ARCHIVE = /\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/i;
-function setFiles(list) {
-  const cand = list.filter(f => !/(^|\/)\.git\//.test(f.path) && !/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(f.path));
-  const bad = cand.filter(f => !MEDIA(f.path)), nested = cand.filter(f => f.path.split('/').length > 2), problems = [];
-  const names = a => a.slice(0, 5).map(f => f.path).join(', ') + (a.length > 5 ? `, and ${a.length - 5} more` : '');
-  if (!cand.length) problems.push('No files found.');
-  if (bad.length) problems.push((bad.some(f => ARCHIVE.test(f.path)) ? 'Zip and other archives are not allowed. ' : '') + 'Only images and videos can be uploaded. Remove: ' + names(bad));
-  if (nested.length) problems.push('Nested folders are not allowed (one folder level at most): ' + names(nested));
-  if (cand.reduce((s, f) => s + f.file.size, 0) > LIMIT) problems.push('The selection is over the 10 GB per-project limit.');
-  $('#fileMsg').textContent = problems.length ? 'Nothing was added. ' + problems.join(' ') : '';
-  if (problems.length) return;
-  files = cand;
-  const ul = $('#list'); ul.replaceChildren(...files.slice(0, 200).map(f => { const li = document.createElement('li'); li.textContent = f.path; return li }));
-  if (files.length > 200) { const li = document.createElement('li'); li.textContent = `…and ${files.length - 200} more`; ul.append(li) }
-  update();
-}
-
-/* ---------- template ---------- */
-const DEFAULT_TPL = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{TITLE}}</title><meta name="description" content="{{DESCRIPTION}}"><style>
-:root{--bg:#f4f6f8;--ink:#16212b;--muted:#566674;--accent:#0b5d63;--card:#dfe5ea}
-@media(prefers-color-scheme:dark){:root{--bg:#10171d;--ink:#e6edf2;--muted:#93a4b1;--accent:#4fb3ba;--card:#1d2933}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-header{max-width:720px;margin:0 auto;padding:56px 20px 24px;text-align:center}
-h1{font:400 clamp(2rem,6vw,3.2rem)/1.1 Georgia,serif;margin:0 0 12px}
-header p{margin:0;color:var(--muted);font-size:1.05rem}header p:empty{display:none}
-nav{display:flex;gap:8px;justify-content:center;margin:20px 0 0}
-nav button,.bar button{font:inherit;font-size:.9rem;padding:6px 14px;border:1px solid var(--accent);border-radius:999px;background:transparent;color:var(--accent);cursor:pointer}
-nav button[aria-pressed=true],.bar button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0 0}
-.bar button:disabled{opacity:.45;cursor:not-allowed}.bar [hidden]{display:none}
-.dl{position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:1rem;cursor:pointer}
-.chk{position:absolute;left:8px;top:8px;width:24px;height:24px;border-radius:50%;background:#000a;color:#fff;display:none;align-items:center;justify-content:center;font-size:.9rem}
-.selmode .chk{display:flex}.selmode .dl{display:none}.item.sel{outline:3px solid var(--accent);outline-offset:-3px}.item.sel .chk{background:var(--accent)}
-main{max-width:1200px;margin:0 auto;padding:8px 16px 64px}
-.grid{columns:260px;column-gap:12px}
-.item{break-inside:avoid;margin:0 0 12px;position:relative;cursor:zoom-in;border-radius:6px;overflow:hidden;background:var(--card)}
-.item[hidden]{display:none}
-.item img,.item video{width:100%;display:block}
-.badge{position:absolute;right:8px;bottom:8px;background:#000a;color:#fff;border-radius:999px;padding:2px 9px;font-size:.8rem}
-.empty{text-align:center;color:var(--muted)}
-dialog{border:0;padding:0;background:transparent;max-width:100vw;max-height:100vh;width:100vw;height:100vh}
-dialog::backdrop{background:#000d}
-#stage{display:flex;align-items:center;justify-content:center;height:100%}
-#stage img,#stage video{max-width:94vw;max-height:90vh;border-radius:4px}
-.ctl{position:fixed;top:50%;transform:translateY(-50%);background:#0008;color:#fff;border:0;font-size:1.6rem;padding:10px 14px;border-radius:6px;cursor:pointer}
-#prev{left:12px}#next{right:12px}#x{top:16px;right:16px;transform:none}#dlx{top:16px;left:16px;transform:none;font-size:1rem}
-</style></head><body>
-<header><h1>{{TITLE}}</h1><p>{{DESCRIPTION}}</p><nav id="nav"></nav><div class="bar"><button id="bSel" aria-pressed="false">Select</button><button id="bAll">Download all</button><button id="bEvery" hidden>Select all</button><button id="bClr" hidden>Clear</button><button id="bPick" hidden>Download selected (0)</button></div></header>
-<main><div class="grid">{{ITEMS}}</div><p class="empty" id="empty" hidden>No photos or videos yet.</p></main>
-<dialog id="lb"><div id="stage"></div><button class="ctl" id="prev" aria-label="Previous">&#8249;</button><button class="ctl" id="next" aria-label="Next">&#8250;</button><button class="ctl" id="dlx" aria-label="Download this file">Download</button><button class="ctl" id="x" aria-label="Close">&#10005;</button></dialog>
-<script>
-(function(){var it=[].slice.call(document.querySelectorAll('.item')),lb=document.getElementById('lb'),st=document.getElementById('stage'),nav=document.getElementById('nav'),cur=0,vis=it,sel=[],mode=false;
-function counts(){var im=it.filter(function(e){return e.dataset.type==='image'}).length,vd=it.length-im;return [['all','All ('+it.length+')'],['image','Photos ('+im+')'],['video','Videos ('+vd+')']].filter(function(f,i){return i===0||(i===1?im:vd)>0})}
-function filt(f){it.forEach(function(e){e.hidden=f!=='all'&&e.dataset.type!==f});vis=it.filter(function(e){return !e.hidden});[].forEach.call(nav.children,function(b){b.setAttribute('aria-pressed',b.dataset.f===f)});sel=sel.filter(function(e){return !e.hidden});upd()}
-counts().forEach(function(c){var b=document.createElement('button');b.textContent=c[1];b.dataset.f=c[0];b.onclick=function(){filt(c[0])};nav.appendChild(b)});
-if(!it.length){document.getElementById('empty').hidden=false;nav.hidden=true;upd()}else filt('all');
-function show(i){if(!vis.length)return;cur=(i+vis.length)%vis.length;var m=vis[cur].firstElementChild,n=document.createElement(m.tagName==='VIDEO'?'video':'img');n.src=m.getAttribute('src').split('#')[0];if(n.tagName==='VIDEO'){n.controls=true;n.autoplay=true}else n.alt=m.alt;st.replaceChildren(n);if(!lb.open)lb.showModal()}
-function B(id){return document.getElementById(id)}
-function srcOf(e){return e.firstElementChild.getAttribute('src').split('#')[0]}
-function dl(s){var a=document.createElement('a');a.href=s;a.download=decodeURIComponent(s.split('/').pop());document.body.appendChild(a);a.click();a.remove()}
-function dlMany(l){l.forEach(function(e,i){setTimeout(function(){dl(srcOf(e))},i*400)})}
-function upd(){it.forEach(function(e){e.classList.toggle('sel',sel.indexOf(e)>-1)});B('bSel').hidden=!vis.length;B('bSel').setAttribute('aria-pressed',mode);B('bAll').hidden=mode||!vis.length;B('bAll').textContent='Download all ('+vis.length+')';B('bPick').hidden=B('bEvery').hidden=B('bClr').hidden=!mode;B('bPick').disabled=!sel.length;B('bPick').textContent='Download selected ('+sel.length+')'}
-it.forEach(function(e){var d=document.createElement('button'),k=document.createElement('span');d.className='dl';d.innerHTML='&#8681;';d.setAttribute('aria-label','Download');d.onclick=function(ev){ev.stopPropagation();dl(srcOf(e))};k.className='chk';k.innerHTML='&#10003;';e.appendChild(d);e.appendChild(k);e.onclick=function(){if(mode){var i=sel.indexOf(e);if(i>-1)sel.splice(i,1);else sel.push(e);upd()}else show(vis.indexOf(e))}});
-B('bSel').onclick=function(){mode=!mode;if(!mode)sel=[];document.body.classList.toggle('selmode',mode);upd()};
-B('bEvery').onclick=function(){sel=vis.slice();upd()};B('bClr').onclick=function(){sel=[];upd()};
-B('bAll').onclick=function(){dlMany(vis)};B('bPick').onclick=function(){dlMany(sel)};B('dlx').onclick=function(){if(vis[cur])dl(srcOf(vis[cur]))};
-document.getElementById('prev').onclick=function(){show(cur-1)};document.getElementById('next').onclick=function(){show(cur+1)};document.getElementById('x').onclick=function(){lb.close()};
-lb.onclose=function(){st.replaceChildren()};lb.onclick=function(e){if(e.target===lb||e.target===st)lb.close()};
-document.onkeydown=function(e){if(!lb.open)return;if(e.key==='ArrowLeft')show(cur-1);if(e.key==='ArrowRight')show(cur+1)};
-})();
-<\/script></body></html>`;
-const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const href = p => p.split('/').map(encodeURIComponent).join('/');
-const IMG = /\.(png|jpe?g|gif|webp|svg|avif)$/i, VID = /\.(mp4|webm|mov|m4v|ogv)$/i, MEDIA = p => IMG.test(p) || VID.test(p);
-function buildIndex(title, desc, paths) {
-  const items = paths.map(p => VID.test(p)
-    ? `<figure class="item" data-type="video"><video src="${href(p)}#t=0.1" preload="metadata" muted playsinline></video><span class="badge">&#9654;</span></figure>`
-    : `<figure class="item" data-type="image"><img src="${href(p)}" alt="${esc(p)}" loading="lazy"></figure>`).join('\n');
-  let html = DEFAULT_TPL.replaceAll('{{TITLE}}', () => esc(title)).replaceAll('{{DESCRIPTION}}', () => esc(desc));
-  if (html.includes('{{ITEMS}}')) return html.replace('{{ITEMS}}', () => items);
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, () => items + '</body>') : html + items;
-}
-
-/* ---------- create project + upload ---------- */
-const CI = `pages:
-  image: alpine:latest
-  stage: deploy
-  script:
-    - mkdir -p public
-    - find . -maxdepth 1 ! -name . ! -name .git ! -name public ! -name .gitlab-ci.yml -exec cp -r {} public/ \\;
-  artifacts:
-    paths:
-      - public
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-`;
-const fileB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f) });
-const textB64 = s => { let x = ''; new TextEncoder().encode(s).forEach(c => x += String.fromCharCode(c)); return btoa(x) };
-
-$('#go').onclick = async () => {
-  busy = true; update(); $('#log').replaceChildren(); $('#prog').hidden = false; setBar(0);
-  try { await publish() } catch (e) { if (e.message !== 'Signed out') log('Error: ' + e.message, 'err') }
-  busy = false; update();
-};
-async function publish() {
-  const enc = encodeURIComponent, title = $('#name').value.trim(), path = slug(title);
-  let proj = await gl(`/projects/${enc(user + '/' + path)}`).catch(e => { if (e.status === 404) return null; throw e });
-  if (proj) {
-    log(`Project ${path} already exists; uploading into it.`, 'ok');
-    if (proj.visibility !== 'private') log(`Note: this project is ${proj.visibility}; its visibility was left unchanged.`, 'err');
-    if (proj.pages_access_level === 'disabled') {
-      proj = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ pages_access_level: 'private' }) });
-      log('Pages was off; enabled it for project members only.', 'ok');
-    }
-  } else {
-    if (!$('#title').value.trim()) throw new Error('Enter a gallery title for the new project.');
-    log(`Creating private project ${path}…`);
-    try {
-      proj = await gl('/projects', { method: 'POST', body: JSON.stringify({ name: path, path, visibility: 'private', initialize_with_readme: true, topics: ['album'], description: 'Private album', pages_access_level: 'private' }) });
-    } catch (e) { if (e.status === 400 || e.status === 409) throw new Error(`Could not create ${path}: ${e.message}`); throw e }
-    log('Project created.', 'ok');
-    const p2 = await gl(`/projects/${proj.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: 'private' }) });
-    if (p2.visibility !== 'private' || p2.pages_access_level !== 'private') throw new Error('Could not make the project and its Pages site private.');
-    log('Project and Pages site are private (project members only).', 'ok');
-  }
-
-  let br = proj.default_branch || 'main';
-  for (let i = 0; ; i++) {
-    try { await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`); break }
-    catch (e) { if (i === 8) throw new Error('The new project has no branch yet. Try again in a moment.'); await sleep(1500); br = (await gl(`/projects/${proj.id}`)).default_branch || br }
-  }
-  const have = new Set();
-  for (let p = 1; ; p++) {
-    let b; try { b = await gl(`/projects/${proj.id}/repository/tree?recursive=true&ref=${enc(br)}&per_page=100&page=${p}`) } catch { break }
-    b.forEach(x => x.type === 'blob' && have.add(x.path)); if (b.length < 100) break;
-  }
-
-  const st = (await gl(`/projects/${proj.id}?statistics=true`)).statistics, add = files.reduce((s, f) => s + f.file.size, 0);
-  if ((st ? st.storage_size : 0) + add > LIMIT) throw new Error(`This upload would pass the 10 GB project limit (${fmt(st ? st.storage_size : 0)} used + ${fmt(add)} new). Free space in the Manage tab first.`);
-  const entries = new Map();
-  files.forEach(f => entries.set(f.path, { file: f.file }));
-  const skip = new Set(['index.html', 'README.md', '.gitlab-ci.yml']);
-  const paths = [...new Set([...have, ...files.map(f => f.path)])].filter(p => MEDIA(p) && !skip.has(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  let meta = {}; if (have.has('gallery.json')) meta = await gl(`/projects/${proj.id}/repository/files/gallery.json/raw?ref=${enc(br)}`).catch(() => ({}));
-  const gTitle = $('#title').value.trim() || meta.title || title, gDesc = $('#desc').value.trim() || meta.description || '';
-  entries.set('gallery.json', { text: JSON.stringify({ title: gTitle, description: gDesc }, null, 2) });
-  entries.set('index.html', { text: buildIndex(gTitle, gDesc, paths) });
-  log(`Gallery page will show ${paths.length} image/video file${paths.length === 1 ? '' : 's'}.`);
-  if (!entries.has('.gitlab-ci.yml') && !have.has('.gitlab-ci.yml')) entries.set('.gitlab-ci.yml', { text: CI });
-  let list = [...entries].map(([p, v]) => ({ path: p, ...v, size: v.file ? v.file.size : v.text.length }));
-  list.filter(f => f.size > 100 * 1024 * 1024).forEach(f => log(`Skipped ${f.path}: over the 100 MB file limit.`, 'err'));
-  list = list.filter(f => f.size <= 100 * 1024 * 1024);
-
-  const batches = []; let cur = [], sz = 0;
-  for (const f of list) { if (cur.length && (sz + f.size > 5e6 || cur.length >= 50)) { batches.push(cur); cur = []; sz = 0 } cur.push(f); sz += f.size }
-  batches.push(cur);
-  log(`Uploading ${list.length} file${list.length === 1 ? '' : 's'} in ${batches.length} commit${batches.length === 1 ? '' : 's'}…`);
-  for (let i = 0; i < batches.length; i++) {
-    const actions = await Promise.all(batches[i].map(async f => ({ action: have.has(f.path) ? 'update' : 'create', file_path: f.path, content: f.file ? await fileB64(f.file) : textB64(f.text), encoding: 'base64' })));
-    const msg = 'Add album files' + (i < batches.length - 1 ? ' [ci skip]' : '');
-    try { await gl(`/projects/${proj.id}/repository/commits`, { method: 'POST', body: JSON.stringify({ branch: br, commit_message: msg, actions }) }) }
-    catch (e) { if (!/no changes|not changed|empty/i.test(e.message)) throw e; log(`No changes in part ${i + 1}.`) }
-    setBar((i + 1) / batches.length * 0.85);
-  }
-  const head = (await gl(`/projects/${proj.id}/repository/branches/${enc(br)}`)).commit.id;
-  log(`Committed to ${br}.`, 'ok'); setBar(0.9);
-
-  log('Deploying GitLab Pages…');
-  let pl = null;
-  for (let i = 0; i < 40; i++) {
-    await sleep(3000);
-    pl = ((await gl(`/projects/${proj.id}/pipelines?sha=${head}&per_page=1`).catch(() => [])) || [])[0] || null;
-    if (!pl && i === 3) pl = await gl(`/projects/${proj.id}/pipeline?ref=${enc(br)}`, { method: 'POST' }).catch(() => null);
-    if (pl && ['success', 'failed', 'canceled', 'skipped'].includes(pl.status)) break;
-  }
-  if (pl && pl.status === 'success') log('Pages deployed.', 'ok');
-  else if (pl && pl.status === 'failed') log('The Pages pipeline failed. New gitlab.com accounts may need identity verification before jobs can run.', 'err', pl.web_url);
-  else log(pl ? 'Pages is still deploying; it will be live shortly.' : 'No pipeline ran. Check that CI/CD is enabled for the project.', pl ? '' : 'err');
-
-  let site = null; try { site = (await gl(`/projects/${proj.id}/pages`)).url } catch {}
-  if (!site && CFG.host === 'https://gitlab.com') { const parts = proj.path_with_namespace.toLowerCase().split('/'); site = `https://${parts[0]}.gitlab.io/${parts.slice(1).join('/')}/` }
-  if (site) { log('Private site (sign in to GitLab as a project member):'); log(site, '', site) }
-  log('Open project', '', proj.web_url); setBar(1);
-  $('#list').replaceChildren(); files = [];
-}
-
-/* ---------- Manage tab ---------- */
-const LIMIT = 10 * 1024 ** 3, MB = 1024 ** 2, gb = n => (n / 1024 ** 3).toFixed(2) + ' GB', fmt = n => n >= 1024 ** 3 ? gb(n) : (n / MB).toFixed(1) + ' MB';
-const ROLES = { 10: 'Guest', 20: 'Reporter', 30: 'Developer', 40: 'Maintainer' };
-const roleOpts = sel => Object.entries(ROLES).map(([k, v]) => `<option value="${k}"${+k === sel ? ' selected' : ''}>${v}</option>`).join('');
-const used = r => (r.statistics && r.statistics.storage_size) || 0;
-let projects = [];
-
-function tab(t) {
-  $('#upView').hidden = t !== 'up'; $('#mgView').hidden = t !== 'mg';
-  $('#tabUp').classList.toggle('on', t === 'up'); $('#tabMg').classList.toggle('on', t === 'mg');
-  document.querySelector('main').classList.toggle('wide', t === 'mg');
-  if (t === 'mg') loadProjects();
-}
-$('#tabUp').onclick = () => tab('up'); $('#tabMg').onclick = () => tab('mg'); $('#mgRefresh').onclick = loadProjects;
-
-async function siteUrl(r) {
-  if (r.pages_access_level === 'disabled') return null;
-  try { const u = (await gl(`/projects/${r.id}/pages`)).url; if (u) return u } catch {}
-  if (CFG.host !== 'https://gitlab.com') return null;
-  const p = r.path_with_namespace.toLowerCase().split('/'); return `https://${p[0]}.gitlab.io/${p.slice(1).join('/')}/`;
-}
-async function loadProjects() {
-  $('#mgDetail').hidden = true; $('#mgList').hidden = false; $('#mgList').textContent = 'Loading…';
-  try {
-    const all = [];
-    for (let p = 1; ; p++) { const b = await gl(`/projects?owned=true&topic=album&statistics=true&per_page=100&page=${p}&order_by=last_activity_at`); all.push(...b); if (b.length < 100) break }
-    projects = all.filter(r => (r.topics || r.tag_list || []).includes('album'));
-  } catch (e) { if (e.message !== 'Signed out') $('#mgList').textContent = 'Could not load projects: ' + e.message; return }
-  const total = projects.reduce((s, r) => s + used(r), 0);
-  $('#mgSum').textContent = `${projects.length} project${projects.length === 1 ? '' : 's'} · ${fmt(total)} used · limit ${gb(LIMIT)} each`;
-  if (!projects.length) { $('#mgList').textContent = 'No album projects yet. Upload something first.'; return }
-  $('#mgList').innerHTML = '<div class="cols"><table><thead><tr><th>Project</th><th>Storage</th><th>Last activity</th><th>Links</th></tr></thead><tbody>' + projects.map((r, i) => {
-    const u = used(r), pc = Math.min(100, u / LIMIT * 100);
-    return `<tr class="row-click" tabindex="0" data-i="${i}"><td>${esc(r.name)}<br><span class="pill">${esc(r.visibility)}</span></td><td>${fmt(u)} of ${gb(LIMIT)}<div class="meter${pc > 90 ? ' hot' : ''}"><i style="width:${pc}%"></i></div></td><td>${new Date(r.last_activity_at).toLocaleDateString()}</td><td data-links="${i}"><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Repo</a> · <span class="hint">site…</span></td></tr>`;
-  }).join('') + '</tbody></table></div>';
-  const q = projects.map((r, i) => i);
-  for (let k = 0; k < 4; k++) (async () => { while (q.length) {
-    const i = q.shift(), r = projects[i], u = await siteUrl(r), td = document.querySelector(`[data-links="${i}"]`);
-    if (td) td.innerHTML = `<a href="${esc(r.web_url)}" target="_blank" rel="noopener">Repo</a> · ` + (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">Site</a>` : '<span class="hint">no site</span>');
-  } })();
-}
-$('#mgList').onclick = e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-i]'); if (tr) openProject(+tr.dataset.i) };
-$('#mgList').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('tr[data-i]')) openProject(+e.target.dataset.i) };
-
-async function loadMembers(r) {
-  try {
-    const m = await gl(`/projects/${r.id}/members?per_page=100`);
-    $('#mem').innerHTML = '<div class="cols"><table><tbody>' + m.map(u => `<tr><td>${esc(u.name)} <span class="hint">@${esc(u.username)}</span></td><td>${u.access_level >= 50 ? 'Owner' : `<select data-u="${u.id}" aria-label="Role for ${esc(u.username)}">${roleOpts(u.access_level)}</select>`}</td><td>${u.access_level >= 50 ? '' : `<button class="ghost sm" data-rm="${u.id}">Remove</button>`}</td></tr>`).join('') + '</tbody></table></div>';
-  } catch (e) { $('#mem').textContent = 'Could not load members: ' + e.message }
-}
-async function openProject(i) {
-  const r = projects[i], s = r.statistics || {}, d = $('#mgDetail');
-  $('#mgList').hidden = true; d.hidden = false;
-  d.innerHTML = `<div class="row bar" style="margin-top:12px"><button class="ghost sm" id="dBack" type="button">← All projects</button><a href="${esc(r.web_url)}" target="_blank" rel="noopener">Open repository</a></div>
-  <h2 style="margin-top:14px">${esc(r.name)}</h2>
-  <p class="hint">Storage ${fmt(used(r))} of ${gb(LIMIT)} (repository ${fmt(s.repository_size || 0)}, job artifacts ${fmt(s.job_artifacts_size || 0)})</p>
-  <h2 style="margin-top:18px">Members</h2>
-  <p class="hint">Members can open the private Pages site. Reporter and above can also see the repository.</p>
-  <div id="mem">Loading…</div>
-  <div class="row" style="margin-top:10px"><input id="mUser" type="text" placeholder="GitLab username or email" aria-label="Username or email" style="flex:1;width:auto"><select id="mRole" aria-label="Role">${roleOpts(20)}</select><button class="sm" id="mAdd" type="button">Add</button></div>
-  <p class="hint err" id="mMsg"></p>
-  <h2 style="margin-top:18px">Cleanup</h2>
-  <div class="row"><button class="ghost sm" id="cFiles" type="button">Review files…</button><button class="ghost sm" id="cArt" type="button">Delete job artifacts</button><button class="ghost sm" id="cGc" type="button">Run housekeeping</button><button class="danger sm" id="cDel" type="button">Delete project…</button></div>
-  <p class="hint" style="margin-top:8px">Deleted files stay in Git history, so repository size only drops after GitLab cleans it up.</p>
-  <div id="cOut"></div>`;
-  $('#dBack').onclick = loadProjects; loadMembers(r);
-  const say = (t, c) => { const p = document.createElement('p'); p.className = 'hint ' + (c || ''); p.textContent = t; $('#cOut').replaceChildren(p) };
-
-  $('#mAdd').onclick = async () => {
-    const v = $('#mUser').value.trim(), lvl = +$('#mRole').value; $('#mMsg').textContent = ''; if (!v) return;
-    try {
-      if (v.includes('@')) await gl(`/projects/${r.id}/invitations`, { method: 'POST', body: JSON.stringify({ email: v, access_level: lvl }) });
-      else {
-        const u = (await gl(`/users?username=${encodeURIComponent(v.replace(/^@/, ''))}`))[0]; if (!u) throw new Error('No GitLab user named ' + v);
-        await gl(`/projects/${r.id}/members`, { method: 'POST', body: JSON.stringify({ user_id: u.id, access_level: lvl }) });
-      }
-      $('#mUser').value = ''; loadMembers(r);
-    } catch (e) { $('#mMsg').textContent = e.message }
-  };
-  $('#mem').onchange = async e => {
-    const sl = e.target.closest('select[data-u]'); if (!sl) return;
-    try { await gl(`/projects/${r.id}/members/${sl.dataset.u}`, { method: 'PUT', body: JSON.stringify({ access_level: +sl.value }) }); $('#mMsg').textContent = '' }
-    catch (x) { $('#mMsg').textContent = x.message; loadMembers(r) }
-  };
-  $('#mem').onclick = async e => {
-    const b = e.target.closest('[data-rm]'); if (!b || !confirm('Remove this member?')) return;
-    try { await gl(`/projects/${r.id}/members/${b.dataset.rm}`, { method: 'DELETE' }); loadMembers(r) } catch (x) { $('#mMsg').textContent = x.message }
-  };
-
-  $('#cFiles').onclick = async () => {
-    say('Loading files…'); const paths = [], br = encodeURIComponent(r.default_branch);
-    try { for (let p = 1; ; p++) { const b = await gl(`/projects/${r.id}/repository/tree?recursive=true&ref=${br}&per_page=100&page=${p}`); b.forEach(x => x.type === 'blob' && MEDIA(x.path) && paths.push(x.path)); if (b.length < 100) break } }
-    catch (e) { return say('Could not list files: ' + e.message, 'err') }
-    if (!paths.length) return say('No images or videos in this project.');
-    $('#cOut').innerHTML = `<p class="hint">${paths.length} file${paths.length === 1 ? '' : 's'}. Tick the ones to delete.</p><div style="max-height:220px;overflow:auto;margin:8px 0">` + paths.map((p, k) => `<label style="display:block"><input type="checkbox" data-p="${k}"> ${esc(p)}</label>`).join('') + '</div><button class="danger sm" id="cRun" type="button">Delete selected</button><div id="cMsg"></div>';
-    $('#cRun').onclick = async () => {
-      const del = [...$('#cOut').querySelectorAll('input:checked')].map(x => paths[+x.dataset.p]);
-      if (!del.length || !confirm(`Delete ${del.length} file(s) from ${r.name}?`)) return;
-      try {
-        const left = paths.filter(p => !del.includes(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-        let meta = {}; try { meta = await gl(`/projects/${r.id}/repository/files/gallery.json/raw?ref=${br}`) } catch {}
-        const actions = del.map(p => ({ action: 'delete', file_path: p }));
-        actions.push({ action: 'update', file_path: 'index.html', content: textB64(buildIndex(meta.title || r.name, meta.description || '', left)), encoding: 'base64' });
-        await gl(`/projects/${r.id}/repository/commits`, { method: 'POST', body: JSON.stringify({ branch: r.default_branch, commit_message: `Remove ${del.length} file(s)`, actions }) });
-        say(`Deleted ${del.length} file(s) and rebuilt the gallery page.`, 'ok');
-      } catch (e) { $('#cMsg').textContent = 'Delete failed: ' + e.message }
-    };
-  };
-  $('#cArt').onclick = async () => {
-    if (!confirm('Delete job artifacts for this project? The latest successful ones are kept.')) return;
-    try { await gl(`/projects/${r.id}/artifacts`, { method: 'DELETE' }); say('Artifact cleanup started.', 'ok') } catch (e) { say(e.message, 'err') }
-  };
-  $('#cGc').onclick = async () => { try { await gl(`/projects/${r.id}/housekeeping`, { method: 'POST' }); say('Housekeeping started.', 'ok') } catch (e) { say(e.message, 'err') } };
-  $('#cDel').onclick = async () => {
-    if (prompt(`This permanently deletes the project and its site. Type "${r.path}" to confirm.`) !== r.path) return;
-    try { await gl(`/projects/${r.id}`, { method: 'DELETE' }); loadProjects() } catch (e) { say(e.message, 'err') }
-  };
-}
-
-boot();
-</script>
+<script src="js/app.js" defer></script>
 </body>
 </html>
