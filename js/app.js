@@ -137,7 +137,7 @@ window.addEventListener('message', async e => {
   try {
     if (!Array.isArray(m.paths) || !m.paths.length || m.paths.some(p => typeof p !== 'string' || !MEDIA(p))) throw new Error('Select valid photos or videos to delete.');
     const r = await gl(`/projects/${b.projectId}`);
-    if (accessLevel(r) < 30) throw new Error('Only editors, managers, and owners can delete files.');
+    if (accessLevel(r) < 30) { sendGallery({ type: 'gallery-ready', role: accessLevel(r) }); throw new Error('Only editors, managers, and owners can delete files.') }
     const del = [...new Set(m.paths)];
     if (!await modal({ title: 'Delete gallery files', message: `Delete ${del.length} file(s) from "${r.name}"?\n${del.join('\n')}\nThe gallery will be rebuilt. Files remain in Git history.`, confirmText: 'Delete' })) {
       sendGallery({ type: 'gallery-deleted', requestId: m.requestId, canceled: true }); return;
@@ -263,7 +263,7 @@ dialog::backdrop{background:#000}
 #info{position:absolute;z-index:5;background:#1f1f1f;color:#e3e3e3;padding:16px 24px 24px}
 #info h3{font:400 20px/28px Roboto,sans-serif;margin:0 0 8px}#info dt{color:#c4c7c5;font-size:12px;margin-top:16px}#info dd{margin:2px 0 0;word-break:break-all}
 .sb{position:fixed;left:50%;transform:translateX(-50%);bottom:88px;z-index:30;background:#313033;color:#f4eff4;padding:14px 16px;border-radius:4px;box-shadow:var(--sh);max-width:90vw}
-@media(max-width:599px){.bar{flex-wrap:wrap;padding:8px 8px 8px 16px}.search{order:3;flex-basis:100%;margin:0 8px 0 0}.ttl{flex:1;max-width:none}.hdr{position:static}}
+@media(max-width:599px){.bar{flex-wrap:wrap;padding:8px 8px 8px 16px}.search{order:3;flex-basis:100%;margin:0 8px 0 0}.ttl{flex:1;max-width:none}.hdr{position:static}.cab{height:auto;min-height:64px;flex-wrap:wrap;padding:8px}.cab b{flex-basis:calc(100% - 64px)}.cab .tb{padding:0 8px}}
 @media(max-width:839px){#info{left:0;right:0;bottom:0;border-radius:28px 28px 0 0;max-height:60vh;overflow:auto}}
 @media(min-width:840px){
 .nav{top:64px;bottom:0;right:auto;width:256px;height:auto;flex-direction:column;gap:0;padding:8px 12px;background:var(--bg)}
@@ -292,7 +292,7 @@ main{margin-left:256px;padding:0 24px 32px}.sb{bottom:24px}
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
 </defs></svg>
 <div class="hdr"><div class="bar"><div class="ttl">{{TITLE}}</div><label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search your photos" aria-label="Search"></label><button class="ib" id="zoom" aria-label="Change thumbnail size"><svg class="ic"><use href="#i-grid"/></svg></button><button class="ib" id="bSelect" aria-label="Select photos and videos"><svg class="ic"><use href="#i-check"/></svg></button><button class="ib" id="bAll" aria-label="Download everything shown"><svg class="ic"><use href="#i-dl"/></svg></button><button class="tb" id="bEdit">Sign in to edit</button></div></div>
-<div class="cab" id="cab" hidden><button class="ib" id="cx" aria-label="Clear selection"><svg class="ic"><use href="#i-close"/></svg></button><b id="csel">0 selected</b><button class="tb" id="cEvery">Select all</button><button class="ib" id="cFav" aria-label="Add to favorites"><svg class="ic"><use href="#i-favo"/></svg></button><button class="ib" id="cDl" aria-label="Download selected"><svg class="ic"><use href="#i-dl"/></svg></button><button class="tb" id="cDelete" hidden>Delete</button></div>
+<div class="cab" id="cab" hidden><button class="ib" id="cx" aria-label="Clear selection"><svg class="ic"><use href="#i-close"/></svg></button><b id="csel">0 selected</b><button class="tb" id="cEvery">Select all</button><button class="ib" id="cFav" aria-label="Add to favorites"><svg class="ic"><use href="#i-favo"/></svg></button><button class="ib" id="cDl" aria-label="Download selected"><svg class="ic"><use href="#i-dl"/></svg></button><button class="tb" id="cEdit" aria-label="Sign in to delete selected files">Sign in</button><button class="tb" id="cDelete" hidden>Delete</button></div>
 <nav class="nav" id="nav"><button class="on" data-v="photos"><i><svg class="ic"><use href="#i-photo"/></svg></i>Photos</button><button data-v="albums"><i><svg class="ic"><use href="#i-album"/></svg></i>Albums</button><button data-v="fav"><i><svg class="ic"><use href="#i-favo"/></svg></i>Favorites</button></nav>
 <main><p class="desc">{{DESCRIPTION}}</p><div class="chips" id="types"><button data-t="all" aria-pressed="true">All</button><button data-t="photo" aria-pressed="false">Photos</button><button data-t="video" aria-pressed="false">Videos</button><span id="count"></span></div><div id="main"></div></main>
 <dialog id="lb"><div class="lt"><button class="ib" id="lx" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><span class="g"></span><button class="ib" id="lfav" aria-label="Favorite"></button><button class="ib" id="linfo" aria-label="Info"><svg class="ic"><use href="#i-info"/></svg></button><button class="ib" id="lshare" aria-label="Copy link"><svg class="ic"><use href="#i-share"/></svg></button><button class="ib" id="ldl" aria-label="Download"><svg class="ic"><use href="#i-dl"/></svg></button><button class="ib" id="lplay" aria-label="Slideshow"></button></div><div id="stage"></div><button class="ib nv" id="prev" aria-label="Previous"><svg class="ic"><use href="#i-chevl"/></svg></button><button class="ib nv" id="next" aria-label="Next"><svg class="ic"><use href="#i-chevr"/></svg></button><aside id="info" hidden></aside></dialog>
@@ -321,7 +321,7 @@ function match(x){
  if(q){var h=(x.n+' '+x.a+' '+dstr(x.d,1)).toLowerCase();return q.toLowerCase().split(' ').filter(Boolean).every(function(t){return h.indexOf(t)>-1})}
  return true}
 function thumb(x){var t=el('figure','item'+(sel.indexOf(x)>-1?' sel':''),media(x,esc(x.n))+'<span class="chk">'+ic('check')+'</span>'+(x.v?'<span class="badge">'+ic('play')+'</span>':'')+(fav[x.p]?'<span class="heart">'+ic('fav')+'</span>':''));t.dataset.i=x.i;t.tabIndex=0;t.setAttribute('role','button');t.setAttribute('aria-label',x.n+'. Press Space to select.');t.setAttribute('aria-pressed',sel.indexOf(x)>-1);return t}
-function upd(){var n=sel.length;document.body.classList.toggle('selmode',selecting||n>0);$('cab').hidden=!selecting&&!n;$('csel').textContent=n+' selected';$('count').textContent=vis.length+(vis.length===1?' item':' items');$('bAll').hidden=!vis.length;$('cDelete').hidden=role<30;$('cDelete').disabled=!n||!!pending;$('cDl').disabled=!n;$('bEdit').textContent=role>=30?'Editing connected':'Sign in to edit'}
+function upd(){var n=sel.length;document.body.classList.toggle('selmode',selecting||n>0);$('cab').hidden=!selecting&&!n;$('csel').textContent=n+' selected';$('count').textContent=vis.length+(vis.length===1?' item':' items');$('bAll').hidden=!vis.length;$('cEdit').hidden=!config.projectId||role>=30;$('cDelete').hidden=role<30;$('cDelete').disabled=!n||!!pending;$('cDl').disabled=!n;$('bEdit').textContent=role>=30?'Editing connected':'Sign in to edit'}
 function render(){
  main.replaceChildren();vis=D.filter(match);sel=sel.filter(function(x){return vis.indexOf(x)>-1});
  if(view==='albums'&&album===null){var map={},ord=[];D.forEach(function(x){if(!map[x.a]){map[x.a]=[];ord.push(x.a)}map[x.a].push(x)});
@@ -354,6 +354,7 @@ $('bEdit').onclick=function(){
  if(!editor){toast('Allow popups to sign in and edit this gallery.');return}
  toast('Sign in and connect in the editing window.');clearInterval(watch);watch=setInterval(function(){if(editor.closed){disconnected();toast('Gallery editing disconnected.')}},1000);
 };
+$('cEdit').onclick=function(){$('bEdit').click()};
 $('cDelete').onclick=function(){
  if(role<30||!sel.length||pending)return;
  if(!editor||editor.closed){disconnected();toast('Reconnect to edit the gallery.');return}
@@ -516,7 +517,9 @@ async function setPagesVisibility(r, level) {
   if (!['private', 'public'].includes(level)) throw new Error('Choose members-only or public gallery visibility.');
   const updated = await gl(`/projects/${r.id}`, { method: 'PUT', body: JSON.stringify({ visibility: 'private', pages_access_level: level }) });
   if (updated.visibility !== 'private' || updated.pages_access_level !== level) throw new Error('GitLab did not apply the requested private repository and gallery visibility settings.');
-  return gl(`/projects/${r.id}?statistics=true`);
+  const saved = await gl(`/projects/${r.id}?statistics=true`);
+  if (saved.visibility !== 'private' || saved.pages_access_level !== level) throw new Error('The saved repository or gallery visibility does not match the requested settings.');
+  return saved;
 }
 async function enableEditorWrites(r) {
   const path = `/projects/${r.id}/protected_branches/${encodeURIComponent(r.default_branch || 'main')}`;
@@ -621,7 +624,7 @@ async function openProject(i) {
   <p class="hint">Storage ${fmt(used(r))} of ${gb(LIMIT)}</p>
   <h2>Gallery visibility</h2>
   <p class="hint">The repository always stays private. Public galleries allow everyone to view and download media. Only editors, managers, and owners can delete files.</p>
-  <div class="visibility-field"><label for="dVisibility">Who can view the gallery?</label><select id="dVisibility"${level < 40 ? ' disabled' : ''}><option value="private"${r.pages_access_level !== 'public' ? ' selected' : ''}>Members only</option><option value="public"${r.pages_access_level === 'public' ? ' selected' : ''}>Everyone (public)</option></select></div>
+  <div class="visibility-field"><label for="dVisibility">Who can view the gallery?</label><select id="dVisibility"${level < 40 ? ' disabled' : ''}><option value="private"${r.pages_access_level !== 'public' ? ' selected' : ''}>Members only</option><option value="public"${r.pages_access_level === 'public' ? ' selected' : ''}>Everyone (public)</option></select><button class="sm" id="dVisibilitySave" type="button"${level < 40 ? ' hidden' : ''}>Save visibility</button></div>
   <p class="hint" id="vMsg" role="status" aria-live="polite">${esc(pagesLabel(r))}. ${r.visibility === 'private' ? 'Repository: private.' : 'Repository is not private; an owner or manager must save gallery visibility to make it private.'}${level < 40 ? ' Only owners and managers can change visibility.' : ''}</p>
   <h2>People with access</h2>
   <p class="hint">Everyone listed can open the album. 
@@ -640,16 +643,16 @@ async function openProject(i) {
     try { await navigator.clipboard.writeText(u); $('#dLink').textContent = 'Link copied' } catch { await modal({ title: 'Copy gallery link', message: 'Copy this link:', value: u, readonly: true, confirmText: 'Done', cancelText: null }) }
   };
   const say = (t, c) => { const p = document.createElement('p'); p.className = 'hint ' + (c || ''); p.textContent = t; $('#cOut').replaceChildren(p) };
-  $('#dVisibility').onchange = async () => {
+  $('#dVisibilitySave').onclick = async () => {
     const control = $('#dVisibility'), previous = r.pages_access_level === 'public' ? 'public' : 'private', next = control.value;
-    control.disabled = true; $('#vMsg').textContent = '';
+    control.disabled = true; $('#dVisibilitySave').disabled = true; $('#vMsg').textContent = '';
     try {
       if (level < 40) throw new Error('Only owners and managers can change gallery visibility.');
-      if (next === 'public' && !await modal({ title: 'Make gallery public', message: 'Anyone will be able to view and download every photo and video in this gallery. The repository will stay private.', confirmText: 'Make public' })) { control.value = previous; return }
+      if (next === 'public' && previous !== 'public' && !await modal({ title: 'Make gallery public', message: 'Anyone will be able to view and download every photo and video in this gallery. The repository will stay private.', confirmText: 'Make public' })) { control.value = previous; $('#vMsg').textContent = 'Visibility unchanged.'; return }
       r = await setPagesVisibility(r, next); projects[i] = r;
       $('#vMsg').textContent = `${pagesLabel(r)}. Repository: private.`;
     } catch (e) { control.value = previous; $('#vMsg').textContent = 'Visibility update failed: ' + e.message }
-    finally { control.disabled = level < 40 }
+    finally { control.disabled = level < 40; $('#dVisibilitySave').disabled = false }
   };
   $('#dUpgrade').onclick = async () => {
     if (level < 40) return;
