@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Album uploader</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></symbol>
+<symbol id="i-album" viewBox="0 0 24 24"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4zm0 15l3-3.86 2.14 2.58 3-3.86L18 19H6z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+</defs></svg>
+
+<div id="login" class="login">
+  <div class="login-card">
+    <h1>Album uploader</h1>
+    <p>Sign in with your GitLab account to upload photos and videos, and to choose who can see them.</p>
+    <button class="btn" id="signin" type="button">Sign in with GitLab</button>
+    <p class="err" id="loginMsg"></p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <button class="ib" id="menuBtn" type="button" aria-label="Main menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <span class="brand">Albums</span><span class="grow"></span>
+    <span class="who" id="who"></span><button class="btn text" id="signout" type="button">Sign out</button>
+  </header>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side">
+    <div class="newwrap">
+      <button class="fab" id="newBtn" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="ic"><use href="#i-add"/></svg>New</button>
+      <div class="menu" id="newMenu" role="menu" hidden>
+        <button role="menuitem" id="nFiles" type="button"><svg class="ic"><use href="#i-upload"/></svg>Upload files</button>
+        <button role="menuitem" id="nDir" type="button"><svg class="ic"><use href="#i-folder"/></svg>Upload folder</button>
+        <button role="menuitem" id="nAlbum" type="button"><svg class="ic"><use href="#i-album"/></svg>New album</button>
+      </div>
+    </div>
+    <nav>
+      <button class="navi on" id="tabUp" type="button"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+      <button class="navi" id="tabMg" type="button"><svg class="ic"><use href="#i-folder"/></svg>My albums</button>
+    </nav>
+    <div class="store"><div class="meter"><i id="navMeter"></i></div><span id="navStore">Open My albums to see storage</span></div>
+  </aside>
+
+  <main class="content">
+    <section id="upView">
+      <h1 class="h">Upload</h1>
+      <div class="card">
+        <label class="tf"><input id="name" type="text" placeholder=" " autocomplete="off"><span>Album name</span></label>
+        <p class="sup" id="slugMsg">Project path: —</p>
+        <label class="tf"><input id="title" type="text" placeholder=" " autocomplete="off"><span>Gallery title</span></label>
+        <p class="sup">Required for a new album. Leave it empty to keep the current title.</p>
+        <label class="tf"><textarea id="desc" rows="3" placeholder=" "></textarea><span>Description (optional)</span></label>
+      </div>
+      <div class="card">
+        <div id="drop" class="drop">
+          <svg class="ic"><use href="#i-upload"/></svg>
+          <p>Drag photos and videos here</p>
+          <p class="hint">One folder of them works too. No zip files, no nested folders.</p>
+          <div class="row"><button class="btn tonal" id="pickFiles" type="button">Upload files</button><button class="btn tonal" id="pickDir" type="button">Upload folder</button></div>
+        </div>
+        <p class="hint err" id="fileMsg" role="alert" style="margin-top:12px"></p>
+        <ul id="list" class="flist"></ul>
+      </div>
+      <button class="btn" id="go" disabled>Upload</button>
+      <div id="prog" class="lin" hidden><i></i></div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+
+    <section id="mgView" hidden>
+      <div class="head"><h1 class="h">My albums</h1><span class="grow"></span><span id="mgSum" class="hint"></span><button class="ib" id="mgRefresh" type="button" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button></div>
+      <div id="mgList"></div>
+      <div id="mgDetail" hidden></div>
+    </section>
+  </main>
+</div>
+
+<input id="fileIn" type="file" accept="image/*,video/*" multiple hidden>
+<input id="dirIn" type="file" webkitdirectory hidden>
+
+<script src="js/app.js" defer></script>
+</body>
+</html>
